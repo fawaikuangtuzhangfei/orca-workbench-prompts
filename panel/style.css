@@ -81,18 +81,34 @@ header, footer, .buttons, .row-head, .details, .tip, #shortcuts {
   display: flex; align-items: center; gap: 6px; flex-shrink: 0
 }
 header { padding: 11px 12px 10px 15px; position: relative; z-index: 2 }
-#new { margin-left: auto; padding: 0 9px; min-height: 28px; font-size: 12px }
+#new, #featured { min-height: 28px; font-size: 12px; padding: 0 8px }
+#featured { color: var(--tint) }
+#featured, #featured[hidden] + #new { margin-left: auto }
 #library h1 { letter-spacing: -.02em; font-size: 16px }
 #library h1 span { font-size: 13px; font-weight: 550; letter-spacing: normal }
+@media (max-width: 419px) {
+  #library:has(#featured:not([hidden])) h1 span { display: none }
+}
 @media (max-width: 329px) {
   #library h1 span { display: none }
+}
+@media (max-width: 310px) {
+  #library header { padding-inline: 10px; gap: 4px }
+  #new, #featured { padding-inline: 6px }
+  #featured svg { display: none }
+}
+@media (max-width: 279px) {
+  #new svg, #count { display: none }
 }
 .toolbar { display: flex; gap: 6px }
 .toolbar .search { flex: 1; min-width: 0 }
 #compact { color: var(--sub); padding: 0 7px; border: 1px solid var(--line) }
 #compact[aria-pressed=true] { color: var(--tint); background: var(--wash) }
 #compact svg { width: 18px; height: 18px }
-#count { color: var(--sub); font-size: 12px; font-variant-numeric: tabular-nums }
+#count {
+  color: var(--sub); font-size: 11px; font-variant-numeric: tabular-nums;
+  background: var(--lift); padding: 1px 6px; border-radius: 6px
+}
 .menu {
   display: grid; padding: 5px; gap: 1px;
   background: var(--orca-popover, var(--bg)); color: var(--orca-popover-foreground, var(--fg));
@@ -175,34 +191,41 @@ mark { color: var(--tint); background: color-mix(in srgb, var(--tint) 16%, trans
 .empty p { max-width: 210px; font-size: 12.5px; margin-bottom: 8px; color: var(--sub); text-wrap: balance }
 .empty button:not(.primary) { color: var(--tint); font-size: 12px }
 .welcome { padding: 5px 9px }
-.intro { padding: 16px; background: var(--wash); border-radius: 10px }
-.intro > svg {
-  width: 30px; height: 30px; padding: 5px; border-radius: 8px;
-  background: var(--brand); color: white; margin-bottom: 4px
+.intro {
+  padding: 11px 12px 12px; margin-bottom: 6px; border-radius: 9px;
+  background: linear-gradient(112deg, var(--wash), color-mix(in srgb, var(--tint) 4%, var(--bg)));
+  border: 1px solid color-mix(in srgb, var(--tint) 14%, var(--bg))
 }
-.intro h2 { font-size: 16px; margin-bottom: 4px }
-.intro p, #samples p, #credit { font-size: 12.5px; line-height: 1.7; color: var(--sub) }
-.section { display: flex; justify-content: space-between; align-items: center; margin: 18px 0 4px }
-.section button { color: var(--tint); font-size: 12px; padding: 0 1px 0 6px; gap: 0 }
+.intro p, #samples p, #credit { line-height: 1.7; color: var(--sub) }
+.intro p { font-size: 12px; margin-top: 3px }
+.section { display: flex; align-items: center; gap: 7px }
+.section > svg { color: var(--tint); width: 18px; height: 18px }
+.section button {
+  margin-left: auto; color: var(--tint); font-size: 12px; padding: 0 0 0 6px;
+  gap: 0; min-height: 26px; font-variant-numeric: tabular-nums
+}
+.sample-row { display: flex; align-items: center; gap: 3px; padding: 4px 0; border-bottom: 1px solid var(--line) }
 .sample {
-  display: flex; gap: 10px; align-items: center; width: 100%; padding: 12px 2px;
-  text-align: left; border-radius: 0; border-bottom: 1px solid var(--line)
+  display: flex; gap: 9px; align-items: center; flex: 1; min-width: 0;
+  padding: 8px 2px; text-align: left;
 }
-.sample-icon { color: var(--tint); border-radius: 8px; background: var(--wash); padding: 8px; display: flex }
-.sample-icon svg { width: 18px; height: 18px }
-.sample:nth-of-type(2) .sample-icon { color: light-dark(#5053a0, #adaeff); background: #8985ed1a }
-.sample:nth-of-type(3) .sample-icon { color: light-dark(#976219, #f5be71); background: #d08b151a }
+.sample-icon {
+  color: var(--tint); border-radius: 8px; background: var(--wash);
+  width: 30px; height: 32px; display: grid; place-items: center;
+  font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 650
+}
+.sample-row:is(:hover, :focus-within) .sample-icon { background: var(--brand); color: white }
 .sample-name { flex: 1; min-width: 0 }
 .sample-name strong { font-size: 13.5px; font-weight: 600 }
 .sample-name small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-top: 2px; font-size: 12px }
-.sample-name small, .sample > svg, .welcome > button:not(.sample) { color: var(--sub) }
-.sample:hover, .sample:hover > svg { color: var(--tint) }
-.welcome > button:not(.sample) { margin-top: 14px; width: 100%; font-size: 12px }
-#samples p { margin: 2px 0 10px }
-#sample-actions { display: flex; justify-content: space-between; margin: -8px 0 14px; gap: 4px }
+.sample-name small, .sample-copy, .welcome > button { color: var(--sub) }
+.sample:hover, .sample-copy:hover, .sample-copy.success { color: var(--tint) }
+.sample-copy { min-width: 32px; min-height: 34px }
+.welcome > button { margin-top: 12px; width: 100%; font-size: 12px }
+#samples .byline { margin: 2px 0 10px; font-size: 12.5px }
+#sample-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; gap: 4px; flex-wrap: wrap }
 #sample-actions button { min-width: 0; padding: 0 6px; color: var(--sub); font-size: 12px }
-#try-values:enabled { color: var(--tint); background: var(--wash) }
-#credit { margin: 12px 0 0; font-size: 11.5px }
+#credit { font-size: 11.5px }
 
 #secondary header { padding-left: 9px; border-bottom: 1px solid var(--line) }
 #heading { flex: 1 }
@@ -250,6 +273,7 @@ dialog::backdrop { background: #11182766 }
   overflow-wrap: anywhere; font-size: 12px; pointer-events: none
 }
 #notice.undo { pointer-events: auto; padding: 4px 8px 4px 12px }
+body:has(#secondary:not([hidden]) #actions:not([hidden])) #notice { bottom: 60px }
 #notice.error { bottom: 58px; background: var(--warn); color: var(--bg) }
 #undo { text-decoration: underline; font-weight: 600 }
 #undo:hover { background: transparent }

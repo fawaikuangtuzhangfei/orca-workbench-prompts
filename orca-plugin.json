@@ -2,13 +2,13 @@
   "manifestVersion": 2,
   "id": "workbench-prompts",
   "name": "PromptKit · 提示词工具箱",
-  "version": "1.1.0",
-  "description": "搜索、置顶、填空并复制提示词。12 条可试用示例，支持紧凑视图和 JSON 备份。Local prompt library with search, tags and reusable fields. Copy only.",
+  "version": "1.2.0",
+  "description": "精选提示词整理自数字生命卡兹克在 X 的分享，点一下即可复制。个人库支持全文搜索、标签、置顶、模板填空和 JSON 备份。Local prompt library for Orca.",
   "license": "MIT",
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/cover.png",
-    "alt": "PromptKit 示例库与「100 倍性能挑战」填空预览"
+    "alt": "PromptKit 精选提示词列表和原帖出处，支持直接复制与存入个人库"
   },
   "screenshots": [
     {

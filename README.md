@@ -2,27 +2,37 @@
 
 在 Orca 右侧栏里搜索、整理和复制常用提示词。所有项目共用一个本地库。复制后由你选择粘贴到哪个对话。
 
-![PromptKit 精选示例和填空预览](assets/cover.png)
+**精选提示词整理自数字生命卡兹克（@Khazix0918）在 X 的两篇分享。** 10 条 Agent 工作方法按原帖顺序排列，另附「100 倍性能挑战」。直接复制即可使用。
+
+![PromptKit 精选提示词与正文预览](assets/cover.png)
 
 ## 安装
 
 需要 Orca 桌面版 1.4.291 或以上。在 **Settings → Plugins** 搜索 **PromptKit**，确认发布者为 `fawaikuangtuzhangfei`，或打开 [Orca 社区插件页](https://orca.dev/plugins/fawaikuangtuzhangfei/orca-workbench-prompts)。也可以通过命令行安装。
 
 ```sh
-orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.1.0 --json
+orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.2.0 --json
 ```
 
 命令行会显示本次安装的权限和确认命令。确认执行方式为 `sandboxed-ui`、权限仅为 `storage:own`，再执行 Orca 返回的确认命令。安装后在右侧栏点书本图标打开 PromptKit。已有用户直接更新即可，插件标识保持不变。
 
-## 试一次填空
+## 精选提示词
 
-在首页点「100 倍性能挑战」，或从右上角 **··· → 浏览示例** 选择任一模板。点「填入示例值」只会填补空白字段。检查预览后点「复制结果」。想保留模板，点「存为模板」再保存。也可以自己写一条。
+首次打开时，首页展示前五条，点「全部 11 条」浏览完整列表。已有个人提示词时，点顶栏的「精选」就能回来。
+
+- 点标题阅读全文，点右侧的复制图标直接复制正文。正文里不附加标题、署名或链接。
+- 用 ↑ ↓ 在条目间移动，Home 和 End 跳到首尾，Tab 在标题和复制按钮间切换。按 Esc 返回原来的位置。
+- 想改成自己的版本，点「存入我的库」，编辑后保存。直接复制或取消编辑都不会往个人库添加条目。
+
+第 1 条是[卡兹克分享的 10 条 Agent 提示词](https://x.com/Khazix0918/status/2122268349707219333)中的短引文，第 2 至 10 条是对应主题的整理版。第 11 条整理自[100 倍优化思路](https://x.com/Khazix0918/status/2130126462825243134)。每条都保留了原帖链接，可在详情页点「复制出处」。引文归原作者所有。PromptKit 由社区独立开发。
+
+## 个人模板
+
+如果经常只改一个模块名，可以在自己的提示词里加入填空字段。
 
 > 请检查 {{模块名}} 的这次改动，重点关注 {{风险点}}。按严重程度列出问题，并给出验证 {{模块名}} 的测试步骤。
 
 同名字段只填一次。**填空**只替换本次复制的内容，**复制正文**会原样保留 `{{模块名}}` 等标记。选中正文中的文字再点「插入填空」，即可把它变成字段。
-
-12 条示例中，「追踪调用链」是插件自带示例。其余 11 条根据数字生命卡兹克（@Khazix0918）在 X 分享的 [Agent 工作方法](https://x.com/Khazix0918/status/2122268349707219333) 和 [100 倍优化思路](https://x.com/Khazix0918/status/2130126462825243134) 重新编写，加入了字段和场景。点「复制出处」可获得原帖链接。
 
 ## 常用操作
 
@@ -65,17 +75,26 @@ orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.1.0 --json
 
 ## English
 
-A local, Chinese-language prompt library for Orca Desktop. Search across titles, text and tags, preview prompts and fill repeated `{{fields}}` once. Use Enter in search to copy raw text, Shift+Enter to fill a template, and Ctrl/Cmd+Enter to save or copy a filled preview. JSON export and import are available from the top-right menu. This community plugin runs in a sandboxed sidebar with only `storage:own`. No worker, terminal access, telemetry or automatic sending.
+A local, Chinese-language prompt library for Orca Desktop. Browse 11 prompts based on two posts by [@Khazix0918](https://x.com/Khazix0918), including one short quotation and ten adaptations. Copy the text or save your own version. Search your library by title, text and tags. Fill repeated `{{fields}}` once. In search, Enter copies the original text and Shift+Enter opens the template. Ctrl/Cmd+Enter saves an edit or copies the filled preview. The sidebar requests only `storage:own`. No worker, terminal access, telemetry or automatic sending.
 
 ## Development
 
-From the plugin directory, run the Orca checks. The optional UI suite uses Python 3.10+ with Playwright and its Chromium browser installed. It serves the real panel in an isolated fixture with synthetic data and a mock clipboard.
+The panel runs as native ES modules. There is no build step or runtime dependency. `panel/model.js` handles data and template operations. `storage.js` validates and persists snapshots. `views.js` builds DOM nodes with text content. `app.js` handles navigation, editing and host events. The curated collection lives in `examples.js`.
+
+From the plugin directory, run the Orca CLI checks.
 
 ```sh
 orca plugin validate . --json
 orca plugin inspect . --json
 orca plugin test . --json
 orca plugin check . --json
+```
+
+For UI tests, use Python 3.10+ in a virtual environment. The tests serve the real panel with synthetic data and simulated Orca storage. The smoke test also checks platform shortcuts and reads back copies in headless Chromium.
+
+```sh
+python -m pip install playwright==1.57.0
+python -m playwright install chromium
 python tests/panel_ui.py
 python tests/macos_smoke.py
 ```

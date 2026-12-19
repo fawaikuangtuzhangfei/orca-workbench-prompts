@@ -6,7 +6,7 @@ Orca storage is simulated. No desktop browser or Orca session is needed.
 
 import sys
 
-from panel_ui import HOST, ROWS, URL, serve_panel
+from panel_ui import ROWS, STORAGE_HOST, URL, serve_panel
 from playwright.sync_api import expect, sync_playwright
 
 MAC = sys.platform == "darwin"
@@ -69,13 +69,23 @@ def exercise(page):
     check_copy(page, 1, prompt)
     expect(search).to_be_focused()
 
+    page.locator("#featured").click()
+    page.keyboard.press("End")
+    page.keyboard.press("Enter")
+    curated = page.locator("#preview").text_content()
+    assert "100" in curated and "{{" not in curated
+    page.locator("#copy-preview").click()
+    check_copy(page, 2, curated)
+    page.locator("#source").click()
+    check_copy(page, 3, "https://x.com/Khazix0918/status/2130126462825243134")
+    page.keyboard.press("Escape")
+    page.locator("#sample-list .sample-copy").last.click()
+    check_copy(page, 4, curated)
+    page.keyboard.press("Escape")
+    expect(row).to_be_visible()
+
 
 def main():
-    # Reuse the fixture up to its clipboard mock, leaving execCommand intact.
-    storage, boundary, _ = HOST.partition(
-        "Object.defineProperty(navigator, 'clipboard'"
-    )
-    assert boundary, "Check the mock boundary in panel_ui.HOST"
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
         context = browser.new_context(viewport={"width": 320, "height": 560})
@@ -85,7 +95,7 @@ def main():
         errors = []
         page.on("pageerror", lambda err: errors.append(err))
         page.add_init_script(
-            storage
+            STORAGE_HOST
             + """
             fixture.trustedCopies = 0
             document.addEventListener('copy', event => {

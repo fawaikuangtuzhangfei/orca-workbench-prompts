@@ -6,14 +6,14 @@ import {
 
 const body = '  # Review\r\n\r\n    - {{模块}}\n\n  '
 const prompt = { id: 2, title: '代码检查', body, pinned: true }
-const workbench = { nextId: 4, items: [prompt, { ...prompt, id: 1, pinned: false }] }
+const legacyBackup = { nextId: 4, items: [prompt, { ...prompt, id: 1, pinned: false }] }
 const review = { title: ' Review ', body, tags: [' API ', 'api', '代码', ''] }
 const saved = savePrompt(emptyLibrary(), review)
 
-test('Workbench import and plugin backup preserve order, IDs, duplicate entries and raw text', () => {
-  const source = parseImport('\uFEFF' + JSON.stringify(workbench))
+test('Legacy import and plugin backup preserve order, IDs, duplicate entries and raw text', () => {
+  const source = parseImport('\uFEFF' + JSON.stringify(legacyBackup))
   assert.deepEqual(source, {
-    version: 1, nextId: 4, items: workbench.items.map(item => ({ ...item, tags: [] }))
+    version: 1, nextId: 4, items: legacyBackup.items.map(item => ({ ...item, tags: [] }))
   })
   const { library, added } = mergeLibrary(emptyLibrary(), source)
   assert.equal(added, 2)
@@ -24,7 +24,7 @@ test('Workbench import and plugin backup preserve order, IDs, duplicate entries 
 
 test('invalid data rejects the whole snapshot, even after a valid first row', () => {
   for (const nextId of [0, -1, 2, 1.2, '4', 2 ** 32]) {
-    assert.throws(() => parseImport(JSON.stringify({ ...workbench, nextId })))
+    assert.throws(() => parseImport(JSON.stringify({ ...legacyBackup, nextId })))
   }
   for (const invalid of [
     { id: 2 }, { id: 0 }, { id: -1 }, { id: 1.5 }, { id: '1' }, { id: 4 },
@@ -37,8 +37,8 @@ test('invalid data rejects the whole snapshot, even after a valid first row', ()
     assert.throws(() => parseImport(text))
   }
   assert.throws(() => parseImport(JSON.stringify({ ...saved, version: 2 })))
-  assert.throws(() => validateLibrary(workbench))
-  assert.throws(() => validateLibrary({ ...workbench, version: 1 })) // missing tags
+  assert.throws(() => validateLibrary(legacyBackup))
+  assert.throws(() => validateLibrary({ ...legacyBackup, version: 1 })) // missing tags
 })
 
 test('merging skips matching title/body and remaps other IDs without changing existing metadata', () => {
@@ -91,7 +91,7 @@ test('blank prompts, stale IDs and exhausted counters cannot overwrite a library
   }
   const full = { ...saved, nextId: 0xffffffff }
   assert.throws(() => savePrompt(full, review))
-  assert.throws(() => mergeLibrary(full, parseImport(JSON.stringify(workbench))))
+  assert.throws(() => mergeLibrary(full, parseImport(JSON.stringify(legacyBackup))))
   assert.equal(full.items.length, 1)
 })
 

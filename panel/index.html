@@ -10,10 +10,11 @@
   <main id="library">
     <header>
       <h1 aria-label="PromptKit · 提示词工具箱">PromptKit<span> · 提示词工具箱</span></h1><span id="count"></span>
+      <button type="button" id="featured" data-icon="book" title="浏览精选提示词" aria-label="浏览精选提示词" hidden>精选</button>
       <button type="button" id="new" class="primary" data-icon="plus" disabled>新建</button>
-      <button type="button" id="tools" aria-label="更多操作" title="示例、备份与快捷键" aria-expanded="false" aria-controls="menu" data-icon="dots" disabled></button>
+      <button type="button" id="tools" aria-label="更多操作" title="精选提示词、备份与快捷键" aria-expanded="false" aria-controls="menu" data-icon="dots" disabled></button>
       <div id="menu" class="menu" hidden>
-        <button id="browse" data-icon="book">浏览示例</button>
+        <button id="browse" data-icon="book">精选提示词</button>
         <button id="import" data-icon="import">导入提示词</button>
         <button id="export" data-icon="export">导出 JSON 备份</button>
         <button id="help" data-icon="keys">使用技巧</button>
@@ -40,7 +41,7 @@
     </header>
     <div id="content">
       <div id="samples" hidden>
-        <p>选择一条试试。只有点「存为模板」并保存后，示例才会加入你的库。</p>
+        <p class="byline">精选自数字生命卡兹克在 X 的两篇分享。点标题查看全文和出处，点右侧图标复制正文。</p>
         <div id="sample-list"></div>
       </div>
       <form id="editor" hidden>
@@ -52,14 +53,13 @@
       </form>
       <div id="reader" hidden>
         <h2 id="prompt-title"></h2>
-        <div id="sample-actions" hidden>
-          <button id="try-values" data-icon="wand">填入示例值</button>
-          <button id="source" title="复制灵感来源的 X 帖子链接" data-icon="link">复制出处</button>
-        </div>
         <div id="fields"></div>
         <div class="caption" id="preview-label">正文</div>
         <div id="preview"></div>
-        <p id="credit" hidden>根据数字生命卡兹克在 X 分享的思路改写。</p>
+        <div id="sample-actions" hidden>
+          <span id="credit"></span>
+          <button id="source" title="复制 X 原帖链接" data-icon="link">复制出处</button>
+        </div>
       </div>
       <div id="importer" hidden>
         <p>选择 JSON 备份或粘贴内容。只追加新条目，相同标题和正文会跳过。</p>
@@ -86,7 +86,7 @@
     </footer>
   </section>
   <dialog id="discard"><h2>放弃未保存的修改？</h2><div class="buttons"><button id="keep">继续编辑</button><button id="drop" class="danger">放弃修改</button></div></dialog>
-  <dialog id="fallback"><h2>请手动复制</h2><p>已选中正文，请按 <kbd id="copy-keys"></kbd>。</p><textarea aria-label="待复制的正文" id="manual" readonly rows="7"></textarea><div class="buttons"><button id="done" class="primary">完成</button></div></dialog>
+  <dialog id="fallback"><h2>请手动复制</h2><p>已选中内容，请按 <kbd id="copy-keys"></kbd>。</p><textarea aria-label="待复制的内容" id="manual" readonly rows="7"></textarea><div class="buttons"><button id="done" class="primary">完成</button></div></dialog>
   <div id="notice" hidden role="status" aria-live="polite"><span></span><button id="undo" hidden>撤销</button></div>
   <script type="module" src="./app.js"></script>
 </body>

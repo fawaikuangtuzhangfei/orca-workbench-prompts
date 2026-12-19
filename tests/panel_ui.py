@@ -17,7 +17,7 @@ ROWS = "article.row"
 TEMPLATE = "从 {{入口方法}} 开始，追踪「{{业务场景}}」的调用链。\n\n列出关键分支、数据变化和最适合打断点的位置。"
 
 # Keep state only within this page session, including across page.reload().
-HOST = """
+STORAGE_HOST = """
 const listeners = new Set()
 const host = window.fixture = { copies: [], denyCopy: false, denyWrite: false }
 const changed = key => listeners.forEach(fn => fn({ key }))
@@ -41,6 +41,10 @@ window.orca = {
     }
   }
 }
+"""
+HOST = (
+    STORAGE_HOST
+    + """
 Object.defineProperty(navigator, 'clipboard', { value: undefined })
 document.execCommand = command => {
   if (command !== 'copy' || host.denyCopy) return false
@@ -56,6 +60,7 @@ document.execCommand = command => {
   return true
 }
 """
+)
 
 
 def serve_panel(route):
@@ -125,6 +130,10 @@ def keyboard_and_templates(page):
     assert page.evaluate("fixture.copies") == []
     search.press("Enter")
     assert page.evaluate("fixture.copies") == [prompt]
+    expect(search).to_be_focused()
+    search.press("Shift+Enter")
+    expect(page.locator(".field-value").first).to_be_focused()
+    page.keyboard.press("Escape")
     expect(search).to_be_focused()
     search.fill("复查 一次")
     expect(page.locator(ROWS)).to_have_count(1)
@@ -199,20 +208,120 @@ def editing_and_recovery(page):
 
 
 def first_use(page):
-    page.get_by_role("button", name="追踪调用链").click()
-    expect(page.locator("#copy-preview")).to_be_disabled()
-    page.locator(".field-value").first.fill("submit")
-    page.locator(".field-value").last.fill("测试")
-    page.locator(".field-value").last.press("Control+Enter")
-    assert page.evaluate("fixture.copies[0].includes('submit')")
+    first = page.get_by_role("button", name="第一性原理找根因", exact=True)
+    direct = page.locator("#list .sample-copy").first
+    direct.click()
+    expect(direct).to_be_focused()
+    expect(first).to_be_visible()
+    first.click()
+    body = page.locator("#preview").text_content()
+    assert "第一性原理" in body and "修复" in body
+    assert page.evaluate("fixture.copies") == [body]
+    expect(page.locator("#fill")).to_be_hidden()
+    expect(page.locator("#copy-preview")).to_be_enabled()
+    expect(page.locator("#credit")).to_contain_text("原文")
+    assert_fits(page)
     assert page.evaluate("sessionStorage.length") == 0
     page.locator("#edit-preview").click()
+    expect(page.locator("#body")).to_have_value(body)
+    assert page.evaluate("sessionStorage.length") == 0
     page.locator("#save").click()
     expect(page.locator(ROWS)).to_have_count(1)
-    page.locator("#search").fill("断点")
-    expect(page.locator(".excerpt mark")).to_have_text("断点")
-    page.locator("#search").press("Shift+Enter")
-    expect(page.locator(".field-value").first).to_have_value("")
+    page.locator("#search").fill("修复")
+    expect(page.locator(".excerpt mark")).to_have_text("修复")
+    page.locator("#search").press("Enter")
+    assert page.evaluate("fixture.copies") == [body, body]
+    tool(page, "#export")
+    assert page.evaluate("fixture.backup.items[0].body") == body
+
+
+def curated_prompts(page):
+    page.get_by_role("button", name="浏览全部精选提示词").click()
+    samples = page.locator("#sample-list .sample")
+    direct = page.locator("#sample-list .sample-copy")
+    expect(samples).to_have_count(11)
+    expect(direct).to_have_count(11)
+    assert_fits(page)
+    bodies = set()
+    for i in range(11):
+        direct.nth(i).click()
+        expect(direct.nth(i)).to_be_focused()
+        expect(samples.nth(i)).to_be_visible()
+        samples.nth(i).click()
+        body = page.locator("#preview").text_content()
+        assert body.strip() and "{{" not in body and "undefined" not in body
+        bodies.add(body)
+        expect(page.locator(".field-value, #try-values")).to_have_count(0)
+        expect(page.locator("#fill")).to_be_hidden()
+        expect(page.locator("#copy-preview")).to_be_enabled()
+        expect(page.locator("#credit")).to_be_visible()
+        expect(page.locator("#credit")).to_contain_text("原文" if i == 0 else "整理")
+        page.locator("#copy-preview").click()
+        page.locator("#source").click()
+        post = "2122268349707219333" if i < 10 else "2130126462825243134"
+        assert page.evaluate("fixture.copies.splice(0)") == [
+            body,
+            body,
+            f"https://x.com/Khazix0918/status/{post}",
+        ]
+        page.keyboard.press("Escape")
+        expect(samples.nth(i)).to_be_focused()
+    assert len(bodies) == 11
+    # Distinguish runtime regressions from time spent waiting on review or CI.
+    assert any(
+        "PR" in text and "耗时" in text and ("程序" in text or "运行" in text)
+        for text in bodies
+    )
+    assert page.evaluate("sessionStorage.length") == 0
+
+
+def curated_navigation(page):
+    page.set_viewport_size({"width": 280, "height": 350})
+    browse = page.locator("#browse-all")
+    sample = page.locator("#sample-list .sample").nth(8)
+    scroller = page.locator("#content")
+    browse.click()
+    sample.scroll_into_view_if_needed()
+    top = scroller.evaluate("el => el.scrollTop")
+    assert top > 0
+    for modified in (False, True):
+        sample.click()
+        page.locator("#edit-preview").click()
+        if modified:
+            page.locator("#body").fill("只在草稿中保留")
+        page.locator("#cancel").click()
+        if modified:
+            page.locator("#drop").click()
+        expect(sample).to_be_focused()
+        expect(sample).to_be_in_viewport()
+        expect(page.locator("#body")).to_have_value("")
+        assert scroller.evaluate("el => el.scrollTop") == top
+    page.keyboard.press("Escape")
+    expect(browse).to_be_focused()
+    assert page.evaluate("sessionStorage.length") == 0
+    seed(page, library(("私人条目", "不会混入精选内容。", ["标签"])))
+    page.locator("#search").fill("私人")
+    featured = page.locator("#featured")
+    featured.click()
+    expect(sample).to_be_visible()
+    page.keyboard.press("End")
+    expect(page.locator("#sample-list .sample").last).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("Tab")
+    page.keyboard.press("ArrowUp")
+    expect(page.locator("#sample-list .sample-copy").nth(8)).to_be_focused()
+    page.keyboard.press("Enter")
+    assert "PR" in page.evaluate("fixture.copies.pop()")
+    page.keyboard.press("Home")
+    expect(page.locator("#sample-list .sample-copy").first).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(featured).to_be_focused()
+    expect(page.locator("#search")).to_have_value("私人")
+    tool(page, "#browse")
+    page.keyboard.press("Escape")
+    expect(page.locator("#tools")).to_be_focused()
+    tool(page, "#export")
+    assert page.evaluate("fixture.backup.items.length") == 1
 
 
 def examples_and_density(page):
@@ -225,34 +334,6 @@ def examples_and_density(page):
     expect(page.locator("#import")).to_be_focused()
     page.keyboard.press("Escape")
     expect(page.locator("#tools")).to_be_focused()
-    page.get_by_role("button", name="100 倍性能挑战").click()
-    page.locator(".field-value").first.fill("报告生成")
-    page.locator("#try-values").click()
-    expect(page.locator(".field-value").first).to_have_value("报告生成")
-    expect(page.locator("#preview")).to_contain_text("每秒处理行数")
-    page.locator("#copy-preview").click()
-    page.locator("#source").click()
-    assert page.evaluate("fixture.copies[1]").endswith("/2130126462825243134")
-    assert "报告生成" in page.evaluate("fixture.copies[0]")
-    assert page.evaluate("sessionStorage.length") == 0
-    page.keyboard.press("Escape")
-    page.get_by_role("button", name="浏览全部示例").click()
-    samples = page.locator("#sample-list .sample")
-    expect(samples).to_have_count(12)
-    for i in range(12):
-        samples.nth(i).click()
-        page.locator("#try-values").click()
-        expect(page.locator("#copy-preview")).to_be_enabled()
-        expect(page.locator("#preview")).not_to_contain_text("{{")
-        expect(page.locator("#preview")).not_to_contain_text("undefined")
-        if i == 1:
-            expect(page.locator("#source")).to_be_hidden()
-        else:
-            expect(page.locator("#source")).to_be_visible()
-        page.keyboard.press("Escape")
-        expect(samples.nth(i)).to_be_focused()
-    assert page.evaluate("sessionStorage.length") == 0
-    page.keyboard.press("Escape")
     seed(page, library(("新模板", "先阅读 {{文件}}，再找出关键约束。", ["阅读"])))
     page.locator("#compact").click()
     expect(page.locator(".excerpt")).to_be_hidden()
@@ -263,9 +344,12 @@ def examples_and_density(page):
     expect(page.locator(".excerpt")).to_be_visible()
     page.locator('[data-action="fill"]').click()
     expect(page.locator(".field-value")).to_be_focused()
+    page.locator(".field-value").fill("CHANGELOG.md")
+    page.locator(".field-value").press("Control+Enter")
+    assert page.evaluate("fixture.copies") == ["先阅读 CHANGELOG.md，再找出关键约束。"]
     page.keyboard.press("Escape")
     tool(page, "#browse")
-    expect(samples).to_have_count(12)
+    expect(page.locator("#sample-list .sample")).to_have_count(11)
     page.keyboard.press("Escape")
     expect(page.locator("#search")).to_have_value("关键")
     assert_fits(page)
@@ -306,6 +390,50 @@ def import_and_preview(page):
     page.locator(ROWS).last.locator('[data-action="copy"]').click()
     assert page.evaluate("fixture.copies") == ["导出文件"]
     expect(page.locator("#notice")).to_contain_text("已复制，但")
+
+
+def edit_imported_body(page):
+    title = "代码检查\n第二轮"
+    tags = ["SQL, Postgres", "JSON，YAML"]
+    seed(page, library((title, "原始正文", tags)), via_file=True)
+    page.locator('[data-action="edit"]').click()
+    page.locator("#body").fill("更新的正文")
+    page.locator("#save").click()
+    tool(page, "#export")
+    assert page.evaluate("fixture.backup") == library((title, "更新的正文", tags))
+
+
+def concurrent_edit(page):
+    seed(page, library(("同步", "原文", ["A\nB"])))
+    edit = page.locator('[data-action="edit"]')
+    edit.click()
+    # Simulate a second panel changing the pin after this editor was opened.
+    page.evaluate("""async () => {
+        const head = await orca.storage.get('library')
+        head.data.items[0].pinned = false
+        head.revision = '2-2-2-2'
+        await orca.storage.set('library', head)
+    }""")
+    page.locator("#remove").click()
+    page.locator("#undo").click()
+    expect(page.locator('[data-action="pin"]')).to_have_attribute(
+        "aria-pressed", "false"
+    )
+
+    edit.click()
+    page.locator("#body").fill("本窗口草稿")
+    page.evaluate("""async () => {
+        const head = await orca.storage.get('library')
+        head.data.items[0].tags = ['A', 'B']
+        head.revision = '3-3-3-3'
+        await orca.storage.set('library', head)
+    }""")
+    page.locator("#save").click()
+    expect(page.locator("#notice")).to_contain_text("已在别处修改")
+    expect(page.locator("#body")).to_have_value("本窗口草稿")
+    assert page.evaluate(
+        "(async () => (await orca.storage.get('library')).data.items[0].tags)()"
+    ) == ["A", "B"]
 
 
 def long_list(page):
@@ -403,10 +531,14 @@ def run(folder):
         browser = playwright.chromium.launch()
         for check in [
             first_use,
+            curated_prompts,
+            curated_navigation,
             examples_and_density,
             keyboard_and_templates,
             editing_and_recovery,
             import_and_preview,
+            edit_imported_body,
+            concurrent_edit,
             long_list,
             screenshots,
         ]:

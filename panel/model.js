@@ -35,12 +35,12 @@ function content(title, body, tags) {
   return { title: title.trim(), body, tags: [...unique.values()] }
 }
 
-/** @param {unknown} value @param {boolean} allowWorkbench @returns {Library} */
-function decode(value, allowWorkbench) {
+/** @param {unknown} value @param {boolean} allowLegacy @returns {Library} */
+function decode(value, allowLegacy) {
   if (!isRecord(value) || !Array.isArray(value.items) || !isId(value.nextId)) {
     throw new Error('提示词库格式有误，请检查文件')
   }
-  const legacy = allowWorkbench && !Object.hasOwn(value, 'version')
+  const legacy = allowLegacy && !Object.hasOwn(value, 'version')
   if (!legacy && value.version !== 1) throw new Error('暂不支持这个提示词库版本')
   const nextId = value.nextId
   const ids = new Set()

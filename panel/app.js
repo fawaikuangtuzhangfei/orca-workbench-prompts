@@ -1,27 +1,13 @@
 import { emptyLibrary, savePrompt, togglePin, recordCopy, deletePrompt, restorePrompt,
-  filterItems, excerpt, fields, fill, mergeLibrary, parseImport } from './model.js'
+  filterItems, fields, fill, mergeLibrary, parseImport } from './model.js'
 import { createStore, MAX_LIBRARY_BYTES } from './storage.js'
 import { icon } from './icons.js'
 import { copyPlain } from './clipboard.js'
+import { node, button, promptRow, emptyState, sampleRow } from './views.js'
 import { examples } from './examples.js'
 
 const $ = id => document.getElementById(id)
 const show = (id, visible) => { $(id).hidden = !visible }
-function node(tag, cls = '', text = '') {
-  const el = document.createElement(tag)
-  el.className = cls
-  el.textContent = text
-  return el
-}
-function button(label, symbol, action, text = '') {
-  const el = node('button', '', text)
-  el.type = 'button'
-  el.title = label
-  el.setAttribute('aria-label', label)
-  if (symbol) el.prepend(icon(symbol))
-  if (action) el.dataset.action = action
-  return el
-}
 for (const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.dataset.icon))
 const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'
 $('copy-keys').textContent = mod + 'C'
@@ -33,7 +19,7 @@ let library = emptyLibrary()
 let activeTag = '', selected = 0, visible = [], ready = false
 let view = 'list', editing, originalDraft, incoming, removed
 let returnTo, lastTrigger, noticeTimer, readEpoch = 0
-let compact = false, exampleIndex = -1
+let compact = false, sampleReturn
 const pending = new Set()
 
 function notice(message = '', type = 'info') {
@@ -51,7 +37,7 @@ const itemById = (lib, id) => lib.items.find(i => i.id === id)
 function ensureFresh(lib, item) {
   const current = itemById(lib, item.id)
   if (!current || current.title !== item.title || current.body !== item.body ||
-      current.tags.join('\n') !== item.tags.join('\n')) {
+      current.tags.length !== item.tags.length || current.tags.some((tag, i) => tag !== item.tags[i])) {
     throw new Error('这条提示词已在别处修改。请先保留草稿，再返回列表。')
   }
 }
@@ -108,66 +94,25 @@ for (const id of ['tags-list', 'suggestions']) {
     if (bar.scrollLeft !== previous) event.preventDefault()
   }, { passive: false })
 }
-function highlight(el, text) {
-  const terms = $('search').value.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  const lower = text.toLowerCase()
-  let cursor = 0
-  // Use text nodes even when a prompt or search term contains markup.
-  while (cursor < text.length && terms.length) {
-    let start = -1, size = 0
-    for (const term of terms) {
-      const found = lower.indexOf(term, cursor)
-      if (found < 0 || (start >= 0 && found > start)) continue
-      if (found === start && size > term.length) continue
-      start = found
-      size = term.length
-    }
-    if (start < 0) break
-    el.append(text.slice(cursor, start), node('mark', '', text.slice(start, start + size)))
-    cursor = start + size
-    if (el.childNodes.length >= 32) break
-  }
-  el.append(text.slice(cursor))
-  return el
+// One listener for the list, including rows replaced while searching or pinning.
+$('list').onclick = event => {
+  const row = event.target.closest('.row')
+  if (!row) return
+  const target = event.target.closest('button')
+  if (!target && (window.getSelection()?.toString() || event.target.closest('.details'))) return
+  const action = target?.dataset.action || 'preview'
+  const item = itemById(library, Number(row.dataset.id))
+  if (!item) return
+  select(visible.findIndex(i => i.id === item.id))
+  if (action === 'copy') return copyItem(item, item.body, target)
+  if (action === 'pin') return update('pin', lib => togglePin(lib, item.id), () => {
+    renderList(item.id, 'pin')
+  })
+  lastTrigger = target || row.querySelector('.row-title')
+  if (action === 'edit') openEditor(item)
+  else openReader(item, action === 'fill')
 }
-function renderRow(item) {
-  const row = node('article', 'row')
-  row.dataset.id = item.id
-  const title = button(item.title, null, 'preview')
-  title.className = 'row-title'
-  title.append(highlight(node('span'), item.title))
-  const pin = button(item.pinned ? '取消置顶' : '置顶', 'pinned', 'pin')
-  pin.setAttribute('aria-pressed', String(item.pinned))
-  const edit = button('编辑', 'edit', 'edit')
-  const copy = button('复制正文', 'copy', 'copy')
-  const line = node('div', 'row-head')
-  line.append(title, pin, edit, copy)
-  const description = highlight(node('div', 'excerpt'), excerpt(item.body, $('search').value))
-  const details = node('div', 'details')
-  if (fields(item.body).length) {
-    const fillButton = button('填空后复制', 'brace', 'fill', compact ? '' : '填空')
-    if (compact) line.insertBefore(fillButton, pin)
-    else details.append(fillButton)
-  }
-  for (const tag of item.tags) details.append(node('span', 'tag', tag))
-  row.append(line, description, details)
-  row.onclick = e => {
-    const target = e.target.closest('button')
-    if (!target && (window.getSelection()?.toString() || e.target.closest('.details'))) return
-    const action = target?.dataset.action || 'preview'
-    const current = itemById(library, item.id)
-    if (!current) return
-    select(visible.findIndex(i => i.id === item.id))
-    if (action === 'copy') return copyItem(current, current.body, copy)
-    if (action === 'pin') return update('pin', lib => togglePin(lib, item.id), () => {
-      renderList(item.id, 'pin')
-    })
-    lastTrigger = target || title
-    if (action === 'edit') openEditor(current)
-    else openReader(current, action === 'fill')
-  }
-  return row
-}
+
 function select(index, scroll = false) {
   const list = $('list')
   selected = Math.max(0, Math.min(index, visible.length - 1))
@@ -177,50 +122,52 @@ function select(index, scroll = false) {
   row.classList.add('selected')
   if (scroll) row.scrollIntoView({ block: 'nearest' })
 }
-function emptyState(title, note, label, action, symbol = 'notes') {
-  const state = node('div', 'empty')
-  const mark = node('div', 'mark')
-  mark.append(icon(symbol))
-  const btn = button(label, null, null, label)
-  btn.className = 'primary'
-  btn.onclick = action
-  state.append(mark, node('h2', '', title), node('p', '', note), btn)
-  return state
+function readSample(item, target) {
+  if (view === 'samples') sampleReturn = { button: target, scrollTop: $('content').scrollTop }
+  openReader(item, false)
 }
-function sampleButton(item, index) {
-  const btn = button(item.title, null, null)
-  btn.className = 'sample'
-  const badge = node('span', 'sample-icon')
-  badge.append(icon(['speed', 'trace', 'shield'][index] || 'notes'))
-  const caption = node('span', 'sample-name')
-  caption.append(node('strong', '', item.title), node('small', '', item.hints.join(' · ')))
-  btn.append(badge, caption, icon('arrow'))
-  btn.onclick = () => {
-    exampleIndex = view === 'samples' ? index : -1
-    openReader(item, true)
+function renderSample(item, index) {
+  return sampleRow(item, index, readSample, (text, target) => copyItem(null, text, target))
+}
+function browseSamples() {
+  openView('samples', '精选提示词')
+  const list = $('sample-list')
+  if (!list.childElementCount) list.append(...examples.map(renderSample))
+  const target = sampleReturn?.button || list.querySelector('.sample')
+  $('content').scrollTop = sampleReturn?.scrollTop ?? 0
+  sampleReturn = null
+  target.focus({ preventScroll: true })
+  target.scrollIntoView({ block: 'nearest' })
+}
+$('featured').onclick = $('browse').onclick = browseSamples
+$('sample-list').onkeydown = event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return
+  const row = event.target.closest('.sample-row')
+  if (!row || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+  event.preventDefault()
+  const list = event.currentTarget
+  const next = {
+    ArrowDown: row.nextElementSibling,
+    ArrowUp: row.previousElementSibling,
+    Home: list.firstElementChild,
+    End: list.lastElementChild
   }
-  return btn
+  const column = event.target.closest('.sample-copy') ? '.sample-copy' : '.sample'
+  next[event.key]?.querySelector(column).focus()
 }
-function browseSamples(index = 0) {
-  editing = null
-  openView('samples', '示例库')
-  $('sample-list').replaceChildren(...examples.map(sampleButton))
-  $('sample-list').children[index].focus()
-  exampleIndex = -1
-}
-$('browse').onclick = () => browseSamples()
 function welcome() {
   const box = node('div', 'welcome')
   const intro = node('div', 'intro')
-  intro.append(icon('brace'), node('h2', '', '从一个好问题开始'), node('p', '', '点「新建」写下常用提示词，或先试试下面的模板。'))
   const section = node('div', 'section')
-  const all = button('浏览全部示例', null, null, '全部 ' + examples.length + ' 条')
+  const all = button('浏览全部精选提示词', null, null, '全部 ' + examples.length + ' 条')
+  all.id = 'browse-all'
   all.append(icon('arrow'))
-  all.onclick = () => browseSamples()
-  section.append(node('strong', '', '精选示例'), all)
+  all.onclick = browseSamples
+  section.append(icon('book'), node('h2', '', '精选提示词'), all)
+  intro.append(section, node('p', '', '整理自数字生命卡兹克在 X 的分享'))
   const bring = button('导入 JSON', 'import', null, '导入 JSON 备份')
   bring.onclick = openImport
-  box.append(intro, section, ...examples.slice(0, 3).map(sampleButton), bring)
+  box.append(intro, ...examples.slice(0, 5).map(renderSample), bring)
   return box
 }
 function setCompact(value) {
@@ -249,8 +196,10 @@ function renderList(focusId, action = 'copy', keepScroll = false) {
   const scroll = list.scrollTop
   $('count').textContent = String(library.items.length)
   show('count', library.items.length > 0)
+  show('featured', library.items.length > 0)
   renderTags()
-  visible = filterItems(library, $('search').value, activeTag)
+  const query = $('search').value
+  visible = filterItems(library, query, activeTag)
   show('clear', !!$('search').value)
   show('hint', !$('search').value)
   show('filters', !!library.items.length)
@@ -265,7 +214,7 @@ function renderList(focusId, action = 'copy', keepScroll = false) {
       $('search').focus()
     }, 'search'))
   } else {
-    list.replaceChildren(...visible.map(renderRow))
+    list.replaceChildren(...visible.map(item => promptRow(item, query, compact)))
   }
   list.scrollTop = keepScroll ? scroll : 0
   const idx = visible.findIndex(i => i.id === focusId)
@@ -296,7 +245,9 @@ $('fallback').onclose = () => { $('manual').value = '' }
 
 function openView(next, heading) {
   notice()
-  if (view === 'list' && next !== 'list') returnTo = document.activeElement
+  if (view === 'list' && next !== 'list') {
+    returnTo = $('menu').contains(document.activeElement) ? $('tools') : document.activeElement
+  }
   view = next
   show('library', next === 'list')
   show('secondary', next !== 'list')
@@ -320,24 +271,29 @@ function openView(next, heading) {
   show('actions', reading || edit || importing)
   $('back').focus({ preventScroll: true })
 }
-function goHome(focusId) {
-  const lastId = editing?.id
-  fileEpoch++
-  exampleIndex = -1
-  openView('list')
+function clearDraft() {
   $('fields').replaceChildren()
   $('preview').replaceChildren()
   $('editor').reset()
+  editing = originalDraft = null
+}
+function goHome(focusId) {
+  const lastId = editing?.id
+  fileEpoch++
+  sampleReturn = null
+  openView('list')
+  clearDraft()
   $('import-json').value = ''
   $('import-file').value = ''
-  incoming = editing = originalDraft = null
+  incoming = null
   if (focusId != null) {
     if (!filterItems(library, $('search').value, activeTag).some(i => i.id === focusId)) resetFilters()
     renderList(focusId)
   } else {
     renderList(lastId, null, true)
-    const ref = lastTrigger || returnTo
-    const btn = lastId && $('list').querySelector('[data-id="' + lastId + '"] [data-action="' + (ref?.dataset.action || 'preview') + '"]')
+    const ref = lastTrigger || (returnTo?.id ? $(returnTo.id) : returnTo)
+    const action = ref?.dataset.action
+    const btn = lastId && action && $('list').querySelector('[data-id="' + lastId + '"] [data-action="' + action + '"]')
     const sample = ref?.classList.contains('sample') && [...$('list').querySelectorAll('.sample')].find(el => el.title === ref.title)
     const target = btn || sample || (ref?.offsetWidth ? ref : library.items.length ? $('search') : $('new'))
     target.focus({ preventScroll: true })
@@ -354,17 +310,16 @@ function back() {
     $('discard').showModal()
     return
   }
-  if (exampleIndex >= 0) {
-    $('fields').replaceChildren()
-    $('preview').replaceChildren()
-    browseSamples(exampleIndex)
-    return
-  }
-  goHome()
+  leaveView()
+}
+function leaveView() {
+  if (!sampleReturn) return goHome()
+  clearDraft()
+  browseSamples()
 }
 $('back').onclick = $('cancel').onclick = back
 $('keep').onclick = () => $('discard').close()
-$('drop').onclick = () => { $('discard').close(); goHome() }
+$('drop').onclick = () => { $('discard').close(); leaveView() }
 $('new').onclick = () => openEditor()
 function openEditor(item) {
   editing = item?.id ? item : null
@@ -399,15 +354,20 @@ $('insert-field').onclick = () => {
 }
 $('editor').onsubmit = e => {
   e.preventDefault()
-  const [title, body] = draft()
+  const [title, body, tagText] = draft()
   const original = editing
-  const tags = currentTags()
-  const raw = original && body === originalDraft[1] ? original.body : body
+  // Input controls normalize newlines and display tags as comma-separated text.
+  // Keep the imported values of any fields the user did not change.
+  const content = {
+    title: original && title === originalDraft[0] ? original.title : title,
+    body: original && body === originalDraft[1] ? original.body : body,
+    tags: original && tagText === originalDraft[2] ? original.tags : currentTags()
+  }
   let focus
   update('save', lib => {
     if (original) ensureFresh(lib, original)
     focus = original?.id ?? lib.nextId
-    return savePrompt(lib, { id: original?.id, title, body: raw, tags })
+    return savePrompt(lib, { id: original?.id, ...content })
   }, () => { goHome(focus); notice('已保存') })
 }
 $('remove').onclick = () => {
@@ -416,13 +376,15 @@ $('remove').onclick = () => {
     return
   }
   const item = editing
-  let index
+  let deleted
   update('save', lib => {
     ensureFresh(lib, item)
-    index = lib.items.findIndex(i => i.id === item.id)
+    // Another panel may have pinned or reordered the entry since editing began.
+    const index = lib.items.findIndex(i => i.id === item.id)
+    deleted = { item: lib.items[index], index }
     return deletePrompt(lib, item.id)
   }, () => {
-    removed = { item, index }
+    removed = deleted
     goHome()
     notice('已删除提示词', 'undo')
   })
@@ -438,13 +400,14 @@ $('undo').onclick = () => {
 
 function openReader(item, withFields) {
   editing = item
-  $('edit-preview').replaceChildren(icon('edit'), item.id ? '编辑' : '存为模板')
+  $('edit-preview').replaceChildren(icon('edit'), item.id ? '编辑' : '存入我的库')
   openView(withFields ? 'fill' : 'preview', withFields ? '填空复制' : '预览')
   $('prompt-title').textContent = item.title
-  show('sample-actions', !!item.hints)
-  show('credit', !!item.source)
-  show('source', !!item.source)
-  $('source').onclick = () => copyItem(null, item.source, $('source'), '已复制原帖链接')
+  show('sample-actions', !!item.source)
+  if (item.source) {
+    $('credit').textContent = '数字生命卡兹克 · ' + (item.quoted ? '原文节选' : '整理版')
+    $('source').onclick = () => copyItem(null, item.source, $('source'), '已复制原帖链接')
+  }
   $('preview-label').textContent = withFields ? '复制预览' : '正文'
   $('copy-preview').replaceChildren(icon('copy'), withFields ? '复制结果' : '复制正文')
   $('fields').replaceChildren()
@@ -454,25 +417,17 @@ function openReader(item, withFields) {
       const label = node('label', '', name)
       const input = node('textarea', 'field-value')
       input.rows = 1
-      input.placeholder = item.hints ? '例如，' + item.hints[inputs.length] : '填写' + name
+      input.placeholder = '填写' + name
       input.oninput = refresh
       label.append(input)
       $('fields').append(label)
       inputs.push([name, input])
     }
   }
-  $('try-values').onclick = () => {
-    inputs.forEach(([, el], index) => {
-      if (!el.value.trim()) el.value = item.hints[index]
-    })
-    refresh()
-    $('copy-preview').focus()
-  }
   function refresh() {
     const values = Object.fromEntries(inputs.filter(([, el]) => el.value.trim()).map(([name, el]) => [name, el.value]))
     $('preview').textContent = withFields ? fill(item.body, values) : item.body
     $('copy-preview').disabled = inputs.some(([, el]) => !el.value.trim())
-    $('try-values').disabled = !$('copy-preview').disabled
   }
   refresh()
   if (inputs.length) inputs[0][1].focus()
