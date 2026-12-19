@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Workbench Prompts · 提示词库</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main id="library">
+    <header>
+      <h1>提示词库</h1><span id="count"></span>
+      <button type="button" id="new" class="primary" data-icon="plus" disabled>新建</button>
+      <button type="button" id="tools" aria-label="更多操作" title="导入、备份与快捷键" aria-expanded="false" aria-controls="menu" data-icon="dots" disabled></button>
+      <div id="menu" class="menu" hidden>
+        <button id="import" data-icon="import">导入提示词</button>
+        <button id="export" data-icon="export">导出 JSON 备份</button>
+        <button id="help" data-icon="keys">使用技巧</button>
+      </div>
+    </header>
+    <div id="filters">
+      <label class="search"><span data-icon="search"></span>
+        <input type="text" id="search" autocomplete="off" spellcheck="false" aria-label="搜索提示词" placeholder="搜索标题、正文或标签" aria-controls="list">
+        <button id="clear" title="清空搜索" aria-label="清空搜索" data-icon="close" hidden></button>
+        <kbd id="hint">/</kbd>
+      </label>
+      <div id="tags-list" aria-label="按标签筛选"></div>
+    </div>
+    <div id="list" aria-label="提示词列表"><p class="muted">正在读取提示词…</p></div>
+    <div id="shortcuts"><span><kbd>↑</kbd> <kbd>↓</kbd> 选择</span><span><kbd>Enter</kbd> 复制</span></div>
+  </main>
+  <section id="secondary" hidden>
+    <header><button id="back" title="返回列表" aria-label="返回列表" data-icon="back"></button>
+      <h1 id="heading"></h1><button id="remove" class="danger" data-icon="trash" aria-label="删除提示词" title="删除提示词" hidden></button>
+      <button id="edit-preview" data-icon="edit" hidden>编辑</button>
+    </header>
+    <div id="content">
+      <form id="editor" hidden>
+        <label>标题<input id="title" required placeholder="例如，追踪调用链" autocomplete="off"></label>
+        <label class="body-label">正文<textarea required id="body" rows="9" placeholder="写下要复制的内容…" spellcheck="false"></textarea></label>
+        <div class="tip"><button type="button" id="insert-field" data-icon="brace">插入填空</button><span>用 {{字段名}} 标记可替换的内容</span></div>
+        <label>标签<input id="tags" placeholder="用逗号分隔，例如，开发，排查" autocomplete="off"></label>
+        <div id="suggestions"></div>
+      </form>
+      <div id="reader" hidden>
+        <h2 id="prompt-title"></h2>
+        <div id="fields"></div>
+        <div class="caption" id="preview-label">正文</div>
+        <div id="preview"></div>
+      </div>
+      <div id="importer" hidden>
+        <p>选择 JSON 备份或粘贴内容。只追加新条目，相同标题和正文会跳过。</p>
+        <input type="file" id="import-file" accept=".json,application/json" aria-label="选择 JSON 文件">
+        <label>或粘贴 JSON<textarea id="import-json" rows="6" spellcheck="false" placeholder='{"nextId": 1, "items": []}'></textarea></label>
+        <div id="summary" role="status"></div>
+      </div>
+      <div id="guide" hidden>
+        <h2>快速复制</h2>
+        <p>点标题预览，点右侧复制图标复制完整正文。按 <kbd>/</kbd> 搜索，用 <kbd>↑</kbd> <kbd>↓</kbd> 选择，按 <kbd>Enter</kbd> 复制。</p>
+        <h2>只填这一次</h2>
+        <p>在正文里写上 {{模块名}}，使用时点「填空」，或在搜索框按 Shift + Enter。同名字段只填一次。普通复制会保留这些标记。</p>
+        <h2>保存与备份</h2>
+        <p>编辑时按 <kbd class="save-keys"></kbd> 保存。提示词保存在 Orca 的插件存储中，跨项目共用。换设备或卸载前，请导出 JSON 备份。</p>
+        <p>复制只写入剪贴板。插件不会自动粘贴、发送或执行内容。</p>
+      </div>
+    </div>
+    <footer id="actions">
+      <button id="cancel">取消</button>
+      <button id="save" type="submit" form="editor" class="primary">保存</button>
+      <button id="fill" data-icon="brace">填空</button>
+      <button id="copy-preview" class="primary" data-icon="copy">复制正文</button>
+      <button id="merge" class="primary" disabled>确认导入</button>
+    </footer>
+  </section>
+  <dialog id="discard"><h2>放弃未保存的修改？</h2><div class="buttons"><button id="keep">继续编辑</button><button id="drop" class="danger">放弃修改</button></div></dialog>
+  <dialog id="fallback"><h2>请手动复制</h2><p>已选中正文，请按 <kbd id="copy-keys"></kbd>。</p><textarea aria-label="待复制的正文" id="manual" readonly rows="7"></textarea><div class="buttons"><button id="done" class="primary">完成</button></div></dialog>
+  <div id="notice" hidden role="status" aria-live="polite"><span></span><button id="undo" hidden>撤销</button></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

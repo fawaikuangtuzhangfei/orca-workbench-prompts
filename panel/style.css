@@ -1,0 +1,215 @@
+:root {
+  color-scheme: light;
+  --bg: var(--orca-background, #fbfbfc);
+  --fg: var(--orca-foreground, #242832);
+  --sub: var(--orca-muted-foreground, #626976);
+  --line: var(--orca-border, #e0e3e8);
+  --tint: #087469;
+  --warn: #b83036;
+  --brand: #087469;
+  --lift: color-mix(in srgb, var(--fg) 5%, var(--bg));
+  --wash: color-mix(in srgb, var(--tint) 8%, var(--bg));
+  --ring: color-mix(in srgb, var(--tint) 70%, var(--bg));
+}
+:root.dark {
+  color-scheme: dark;
+  --tint: #67dbc4;
+  --warn: #ff9699;
+}
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--sub) 38%, transparent) transparent }
+[hidden], :empty:is(.details, #tags-list, #suggestions, #fields, #summary) { display: none !important }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 13px/1.55 var(--orca-font-sans, system-ui), 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+h1, h2, p { margin: 0 }
+h1 { font-size: 15px; letter-spacing: .025em; font-weight: 650 }
+h2 { font-size: 15px; line-height: 1.5; overflow-wrap: anywhere }
+button, textarea, input { color: inherit; font: inherit }
+button, input::file-selector-button {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  padding: 0 8px;
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 4px;
+  font-weight: 500;
+  cursor: pointer;
+}
+button:hover, button[aria-expanded=true] { background: var(--lift) }
+button:active { transform: translateY(1px) }
+button:disabled { opacity: .45; cursor: default; transform: none }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px }
+button:has(>svg:only-child):is(#tools,#back,#remove,#clear,[data-action=edit],[data-action=pin],[data-action=copy]) {
+  width: 28px; padding: 0; color: var(--sub)
+}
+button:is(.primary,.primary:hover) { background: var(--brand); color: #fff; padding: 0 12px }
+button.primary:enabled:hover { filter: brightness(1.09) }
+button.primary:focus-visible { outline-offset: 2px }
+svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; flex: none }
+input, textarea {
+  min-width: 0; width: 100%;
+  background: var(--bg);
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+input::placeholder, textarea::placeholder { color: var(--sub); opacity: .86 }
+textarea { resize: vertical; overflow-wrap: anywhere }
+kbd {
+  font: 11px/1.5 var(--orca-font-mono, ui-monospace), monospace;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--sub);
+  white-space: nowrap;
+}
+#library, #secondary { display: flex; flex-direction: column; height: 100dvh }
+header, footer, .buttons, .row-head, .details, .tip, #shortcuts {
+  display: flex; align-items: center; gap: 6px; flex-shrink: 0
+}
+header { padding: 11px 12px 10px 15px; position: relative; z-index: 2 }
+#new { margin-left: auto; padding: 0 9px; min-height: 28px; font-size: 12px }
+#count { color: var(--sub); font-size: 12px; font-variant-numeric: tabular-nums }
+.menu {
+  display: grid; padding: 5px; gap: 1px;
+  background: var(--orca-popover, var(--bg)); color: var(--orca-popover-foreground, var(--fg));
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 18px #0002;
+  border-radius: 9px; position: absolute; right: 12px; top: calc(100% - 6px)
+}
+.menu button { justify-content: start; min-height: 33px; gap: 9px }
+#filters { padding: 0 13px 10px; border-bottom: 1px solid var(--line) }
+.search {
+  display: flex; align-items: center; gap: 7px; color: var(--sub);
+  border: 1px solid var(--line); border-radius: 8px;
+  padding: 0 8px 0 10px;
+  background: color-mix(in srgb, var(--fg) 3%, var(--bg));
+}
+.search:focus-within { border-color: var(--ring); box-shadow: 0 0 0 2px var(--wash) }
+.search span { display: flex }
+#search { background: none; color: var(--fg); border: none; padding: 6px 0; outline: none; flex: 1 }
+#tags-list, #suggestions { display: flex; gap: 5px; overflow: auto; max-width: 100%; padding: 3px; margin: 6px -3px -3px }
+#tags-list button, #suggestions button {
+  padding: 2px 9px;
+  min-height: 24px;
+  font-size: 12px;
+  max-width: 90%;
+  display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
+  border-radius: 12px; background: var(--lift); color: var(--sub)
+}
+#tags-list button:is(:hover,[aria-pressed=true]), #suggestions button:hover {
+  color: var(--tint); background: color-mix(in srgb, var(--tint) 13%, var(--bg))
+}
+#list, #content { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain }
+#list { padding: 0 6px 8px }
+.row { padding: 8px 6px 10px 9px; position: relative; border-bottom: 1px solid var(--line) }
+.row:hover, .row:focus-within { background: color-mix(in srgb, var(--fg) 3%, var(--bg)) }
+#library:has(#search:focus) .row.selected { background: var(--wash) }
+#library:has(#search:focus) .selected::before {
+  content: ''; position: absolute; left: 0; top: 12px; bottom: 12px;
+  background: var(--tint); border-radius: 3px; width: 3px
+}
+.row-head { gap: 0 }
+.row-title {
+  font-size: 14px; font-weight: 600;
+  padding: 0; min-width: 0; flex: 1;
+  justify-content: start; text-align: left
+}
+.row-title:hover { color: var(--tint); background: transparent }
+mark { color: var(--tint); background: color-mix(in srgb, var(--tint) 16%, transparent); border-radius: 2px }
+.row-title span, .tag { text-overflow: ellipsis; white-space: nowrap; overflow: hidden }
+.row-head button:hover, .row-head button[aria-pressed=true], .row-head button.success { color: var(--tint) !important }
+.row-head [aria-pressed=true] svg { fill: currentColor }
+.row-head [data-action=copy] svg { width: 17px; height: 17px }
+.row-head [data-action=edit], .row-head [aria-pressed=false] { opacity: .64 }
+.row:is(:hover,:focus-within) button { opacity: 1 }
+.excerpt {
+  color: var(--sub); font-size: 12.5px; cursor: pointer;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; overflow-wrap: anywhere; line-height: 1.6; margin: 1px 3px 0 0
+}
+.details { margin-top: 6px; overflow: hidden; height: 22px }
+.details button { margin-left: -3px; min-height: 21px; padding: 0 5px; font-size: 12px; color: var(--tint); background: var(--wash) }
+.details button svg { width: 14px; height: 14px }
+.tag { font-size: 11.5px; color: var(--sub) }
+.tag::before { content: '#'; opacity: .7; margin-right: 1px }
+#shortcuts { justify-content: space-between; color: var(--sub); font-size: 11px; padding: 6px 14px; border-top: 1px solid var(--line) }
+.muted { color: var(--sub); padding: 14px }
+.empty { padding: 16vh 12px 22px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px }
+.empty .mark {
+  margin-bottom: 9px; color: var(--tint); background: var(--wash);
+  width: 48px; height: 54px; display: grid; place-items: center;
+  border: 1px solid color-mix(in srgb, var(--tint) 28%, transparent); border-radius: 7px;
+  box-shadow: 4px -4px 0 var(--bg), 5px -5px 0 var(--line);
+  transform: rotate(-5deg)
+}
+.mark svg { width: 24px; height: 24px }
+.empty p { max-width: 210px; font-size: 12.5px; margin-bottom: 8px; color: var(--sub); text-wrap: balance }
+.empty button:not(.primary) { color: var(--tint); font-size: 12px }
+
+#secondary header { padding-left: 9px; border-bottom: 1px solid var(--line) }
+#heading { flex: 1 }
+#content { padding: 14px; overflow-wrap: anywhere }
+#editor { display: flex; flex-direction: column; min-height: 100% }
+#content label { display: block; font-weight: 550; margin-bottom: 14px }
+#content label input, #content textarea { display: block; margin-top: 5px }
+#content .body-label { flex: 1; display: flex; flex-direction: column; margin-bottom: 0 }
+#body { flex: 1; min-height: 146px; resize: none; line-height: 1.7 }
+.tip { justify-content: space-between; gap: 8px; margin: 2px 0 12px; color: var(--sub); font-size: 11px }
+.tip button { font-size: 12px; margin-left: -5px; color: var(--tint); padding: 2px 5px }
+#suggestions { margin-top: -10px }
+#prompt-title { font-size: 16px; margin: 2px 0 16px }
+#fields { margin-bottom: 20px }
+.field-value { min-height: 37px; field-sizing: content; max-height: 120px }
+.caption { color: var(--sub); font-size: 12px; margin: 8px 0 6px }
+#preview {
+  white-space: pre-wrap; line-height: 1.8; overflow-wrap: anywhere;
+  padding: 12px 13px; border-radius: 0 6px 6px 0;
+  border-left: 3px solid var(--tint); background: var(--wash);
+}
+#guide p, #importer p, dialog p { margin: 6px 0 16px; line-height: 1.75; color: var(--sub) }
+#guide h2 { font-size: 14px }
+#import-file { border: 1px dashed var(--line); margin-bottom: 16px; color: var(--sub); font-size: 12px }
+input::file-selector-button { background: var(--wash); color: var(--tint); display: inline-block }
+#summary { background: var(--lift); padding: 10px; border-radius: 7px }
+#summary p { margin: 4px 0 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+footer { border-top: 1px solid var(--line); padding: 10px 14px; justify-content: end }
+footer .primary { min-width: 88px }
+#copy-preview.success { background: var(--brand) }
+.danger, button#remove:hover { color: var(--warn) }
+dialog {
+  color: var(--fg); background: var(--bg);
+  width: min(320px, 91vw); padding: 16px; border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 12px 32px #0002
+}
+dialog::backdrop { background: #11182766 }
+.buttons { justify-content: end; margin-top: 12px }
+.copy-source { position: fixed; inset: 0 auto auto -100px; width: 1px; height: 1px; opacity: 0; pointer-events: none }
+#notice {
+  position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
+  border-radius: 8px; padding: 7px 12px; max-width: calc(100% - 24px); width: max-content;
+  background: var(--fg); color: var(--bg); box-shadow: 0 2px 12px #0002;
+  display: flex; align-items: center; gap: 10px; z-index: 4;
+  overflow-wrap: anywhere; font-size: 12px; pointer-events: none
+}
+#notice.undo { pointer-events: auto; padding: 4px 8px 4px 12px }
+#notice.error { bottom: 58px; background: var(--warn); color: var(--bg) }
+#undo { text-decoration: underline; font-weight: 600 }
+#undo:hover { background: transparent }
+@media (max-height: 360px) {
+  #shortcuts { display: none }
+  .empty { padding-top: 12px }
+}

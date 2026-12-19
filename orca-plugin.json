@@ -1,0 +1,29 @@
+{
+  "manifestVersion": 2,
+  "id": "workbench-prompts",
+  "name": "Workbench Prompts · 提示词库",
+  "version": "1.0.0",
+  "description": "在侧栏搜索、置顶、填空并复制提示词。支持标签和 JSON 备份。Local prompt library with search, tags and reusable fields. Copy only.",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "A searchable prompt list in light mode and a filled template preview in dark mode"
+  },
+  "engines": { "orca": ">=1.4.291" },
+  "execution": "sandboxed-ui",
+  "pluginApi": 1,
+  "contributes": {
+    "panels": [
+      {
+        "id": "library",
+        "title": "提示词",
+        "icon": "book",
+        "entry": "panel/index.html",
+        "ui": "html",
+        "whenHidden": "keep"
+      }
+    ]
+  },
+  "capabilities": [{ "kind": "storage:own" }]
+}

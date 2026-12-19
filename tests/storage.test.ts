@@ -1,0 +1,156 @@
+import { assert, test } from 'orca/testing'
+import { emptyLibrary, savePrompt, togglePin } from '../panel/model.js'
+import { createStore, MAX_LIBRARY_BYTES } from '../panel/storage.js'
+
+type Listener = (event: { key: string }) => void
+type Library = ReturnType<typeof emptyLibrary>
+
+function fakeStorage() {
+  const data = new Map<string, unknown>()
+  const listeners = new Set<Listener>()
+  const notify = (key: string) => listeners.forEach(fn => fn({ key }))
+  return {
+    data,
+    async get(key: string) { return structuredClone(data.get(key) ?? null) },
+    async set(key: string, value: unknown) {
+      const message = JSON.stringify({ method: 'storage.set', key, value })
+      assert.ok(new TextEncoder().encode(message).length < 64 * 1024)
+      data.set(key, structuredClone(value))
+      notify(key)
+    },
+    async delete(key: string) { data.delete(key); notify(key) },
+    onDidChange(fn: Listener) {
+      listeners.add(fn)
+      return { dispose: () => listeners.delete(fn) }
+    }
+  }
+}
+
+const large = '中文😀\r\n\t\\\" '.repeat(9000)
+const append = (body: string) => (lib: Library) =>
+  savePrompt(lib, { title: '测试', body, tags: ['存储'] })
+
+test('rapid edits use fresh state and a rejected update does not block the queue', async () => {
+  const host = fakeStorage()
+  const store = createStore(host)
+  assert.deepEqual(await store.read(), emptyLibrary())
+  assert.equal(host.data.size, 0)
+  await Promise.all([
+    store.update(append('one')),
+    assert.rejects(store.update(append('  '))),
+    store.update(append('two')),
+    store.update((lib: Library) => togglePin(lib, 2))
+  ])
+  assert.equal(host.data.size, 1)
+  const { items } = await createStore(host).read()
+  assert.deepEqual(items.map(item => [item.body, item.pinned]), [['one', false], ['two', true]])
+})
+
+test('multi-byte prompts survive chunk boundaries and cleanup after shrinking', async () => {
+  const host = fakeStorage()
+  const store = createStore(host)
+  const saved = await store.update(append(large))
+  assert.ok(host.data.size > 2)
+  assert.deepEqual(await createStore(host).read(), saved)
+  await store.update(() => emptyLibrary())
+  assert.equal(host.data.size, 1)
+  assert.deepEqual(await createStore(host).read(), emptyLibrary())
+})
+
+test('corrupt heads and missing parts never get replaced by an empty library', async () => {
+  const host = fakeStorage()
+  const store = createStore(host)
+  await store.update(append(large))
+  const key = [...host.data.keys()].find(key => key !== 'library')
+  if (!key) throw new Error('Expected multiple parts')
+  host.data.delete(key)
+  const snapshot = structuredClone(host.data)
+  await assert.rejects(store.update(append('missing')), /无法读取/)
+  assert.deepEqual(host.data, snapshot)
+  host.data.set('library', { revision: '1-2-3-4', data: { items: [] } })
+  await assert.rejects(store.update(append('invalid')), /无法读取/)
+})
+
+test('capacity, partial staging and failed publication keep the last valid generation', async () => {
+  const host = fakeStorage()
+  const store = createStore(host)
+  await store.update(append(large))
+  const snapshot = structuredClone(host.data)
+  await assert.rejects(store.update(append('A'.repeat(MAX_LIBRARY_BYTES))), /1 MiB/)
+  assert.deepEqual(host.data, snapshot)
+  const set = host.set
+  let writes = 0
+  host.set = async (key, value) => {
+    if (++writes === 2) throw new Error('Interrupted')
+    await set(key, value)
+  }
+  await assert.rejects(store.update(append('stage')), /写入/)
+  assert.deepEqual(host.data, snapshot)
+  host.set = async (key, value) => {
+    if (key === 'library') throw new Error('Publication failed')
+    await set(key, value)
+  }
+  await assert.rejects(store.update(append('publish')), /保存/)
+  assert.deepEqual(host.data, snapshot)
+})
+
+test('lost acknowledgement during staging leaves no orphan parts or changes to the active data', async () => {
+  const host = fakeStorage()
+  const store = createStore(host)
+  const original = await store.update(append(large))
+  const snapshot = structuredClone(host.data)
+  const set = host.set
+  host.set = async (key, value) => {
+    await set(key, value)
+    if (key !== 'library') throw new Error('Lost acknowledgement')
+  }
+  await assert.rejects(store.update(append('extra')), /写入/)
+  assert.deepEqual(host.data, snapshot)
+  assert.deepEqual(await store.read(), original)
+})
+
+test('lost acknowledgement after publishing does not delete the new parts', async () => {
+  const host = fakeStorage()
+  const set = host.set
+  host.set = async (key, value) => {
+    await set(key, value)
+    if (key === 'library') throw new Error('Lost acknowledgement')
+  }
+  const saved = await createStore(host).update(append(large))
+  assert.deepEqual(await createStore(host).read(), saved)
+})
+
+test('a change from a second panel during staging is preserved', async () => {
+  const host = fakeStorage()
+  const set = host.set
+  let changed = false
+  host.set = async (key, value) => {
+    await set(key, value)
+    if (!changed && key !== 'library') {
+      changed = true
+      await createStore(host).update(append('other panel'))
+    }
+  }
+  const store = createStore(host)
+  await assert.rejects(store.update(append(large)), /其他窗口/)
+  assert.deepEqual(await store.read(), append('other panel')(emptyLibrary()))
+  assert.equal(host.data.size, 1)
+})
+
+test('watch ignores own writes, observes a remote save once and unsubscribes', async () => {
+  const host = fakeStorage()
+  const local = createStore(host)
+  const other = createStore(host)
+  let changes = 0
+  const stop = local.watch(() => { changes++ })
+  await local.update(append(large))
+  await local.read()
+  assert.equal(changes, 0)
+  await other.update(append('external'))
+  assert.equal((await local.read()).items.length, 2)
+  assert.equal(changes, 1)
+  stop()
+  await other.update(append('again'))
+  await local.read()
+  assert.equal(changes, 1)
+})
