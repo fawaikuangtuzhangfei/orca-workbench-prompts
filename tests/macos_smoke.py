@@ -1,0 +1,106 @@
+"""Run with `python -B tests/macos_smoke.py` in a Playwright Chromium installation.
+
+Exercises the host OS keyboard mappings and Chromium's headless clipboard.
+Orca storage is simulated. No desktop browser or Orca session is needed.
+"""
+
+import sys
+
+from panel_ui import HOST, ROWS, URL, serve_panel
+from playwright.sync_api import expect, sync_playwright
+
+MAC = sys.platform == "darwin"
+SHORTCUT = "Meta+Enter" if MAC else "Control+Enter"
+MOD = "⌘" if MAC else "Ctrl+"
+
+
+def check_copy(page, count, expected):
+    # Only inspect the isolated browser buffer after the panel handled a
+    # browser-generated copy event. Never print clipboard contents on failure.
+    assert page.evaluate("fixture.trustedCopies") == count
+    assert page.evaluate(
+        r"""async expected => {
+          const text = await navigator.clipboard.readText()
+          return text.replace(/\r\n/g, '\n') === expected
+        }""",
+        expected,
+    ), "Headless clipboard did not match the synthetic prompt"
+
+
+def exercise(page):
+    title = "追踪调用链"
+    prompt = "  检查 {{方法}} 的调用链。\n\n列出 {{方法}} 的参数。  "
+    expect(page.locator("#copy-keys")).to_have_text(MOD + "C")
+    expect(page.locator(".save-keys")).to_have_text(MOD + "Enter")
+    page.locator("#new").click()
+    expect(page.locator("#save")).to_have_attribute("title", MOD + "Enter")
+    page.locator("#title").fill(title)
+    page.locator("#body").fill(prompt)
+    page.keyboard.press(SHORTCUT)
+    row = page.locator(ROWS).filter(has_text=title)
+    copy = row.locator('[data-action="copy"]')
+    expect(copy).to_be_focused()
+    copy.click()
+    check_copy(page, 1, prompt)
+    expect(copy).to_be_focused()
+
+    pin = row.locator('[data-action="pin"]')
+    pin.click()
+    expect(pin).to_have_attribute("aria-pressed", "true")
+    expect(pin).to_be_focused()
+    page.keyboard.press("/")
+    search = page.locator("#search")
+    expect(search).to_be_focused()
+    search.fill("参数")
+    search.press("Shift+Enter")
+    field = page.locator(".field-value")
+    expect(field).to_be_focused()
+    field.fill("OrderService.cancel")
+    page.keyboard.press(SHORTCUT)
+    check_copy(page, 2, prompt.replace("{{方法}}", "OrderService.cancel"))
+    expect(field).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(search).to_have_value("参数")
+
+    page.reload()
+    expect(pin).to_have_attribute("aria-pressed", "true")
+    expect(search).to_be_focused()
+    search.press("Enter")
+    check_copy(page, 1, prompt)
+    expect(search).to_be_focused()
+
+
+def main():
+    # Reuse the fixture up to its clipboard mock, leaving execCommand intact.
+    storage, boundary, _ = HOST.partition(
+        "Object.defineProperty(navigator, 'clipboard'"
+    )
+    assert boundary, "Check the mock boundary in panel_ui.HOST"
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        context = browser.new_context(viewport={"width": 320, "height": 560})
+        context.route("**/*", serve_panel)
+        context.grant_permissions(["clipboard-read"], origin=URL)
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda err: errors.append(err))
+        page.add_init_script(
+            storage
+            + """
+            fixture.trustedCopies = 0
+            document.addEventListener('copy', event => {
+              if (event.isTrusted && event.defaultPrevented) fixture.trustedCopies++
+            })
+            """
+        )
+        page.goto(URL)
+        exercise(page)
+        assert not errors, errors
+        print(
+            f"OK {sys.platform} Chromium {browser.version} {SHORTCUT} and copy readback"
+        )
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()
