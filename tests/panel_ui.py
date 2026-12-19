@@ -216,6 +216,15 @@ def first_use(page):
 
 
 def examples_and_density(page):
+    expect(page.locator("h1").first).to_contain_text("PromptKit")
+    page.locator("#tools").click()
+    expect(page.locator("#browse")).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(page.locator("#help")).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(page.locator("#import")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(page.locator("#tools")).to_be_focused()
     page.get_by_role("button", name="100 倍性能挑战").click()
     page.locator(".field-value").first.fill("报告生成")
     page.locator("#try-values").click()

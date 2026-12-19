@@ -488,7 +488,15 @@ function menu(open) {
 }
 $('tools').onclick = () => {
   menu($('menu').hidden)
-  if (!$('menu').hidden) $('import').focus()
+  if (!$('menu').hidden) $('browse').focus()
+}
+$('menu').onkeydown = event => {
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+  event.preventDefault()
+  const actions = [...$('menu').querySelectorAll('button:enabled')]
+  const index = actions.indexOf(document.activeElement)
+  const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: actions.length - 1 }
+  actions[(next[event.key] + actions.length) % actions.length].focus()
 }
 document.addEventListener('click', e => {
   if (!e.target.closest('#tools')) menu(false)
