@@ -41,3 +41,31 @@ jobs:
           python -m playwright install chromium
           python tests/panel_ui.py
           python tests/macos_smoke.py
+      - name: Render the sandboxed panel in Orca on a clean hosted Mac
+        if: runner.environment == 'github-hosted'
+        shell: bash
+        run: |
+          set -euo pipefail
+          orca open --json
+          for _ in {1..30}; do
+            if orca status --json | jq -e '.result.app.running' >/dev/null; then break; fi
+            sleep 1
+          done
+          orca repo add --path "$GITHUB_WORKSPACE" --json >/dev/null
+          orca worktree activate --worktree "path:$GITHUB_WORKSPACE" --json
+          orca plugin system on --json
+          # This is an ephemeral runner. Never grant a worker, terminal or project access.
+          approval="$RUNNER_TEMP/approval.json"
+          orca plugin install . --json >"$approval" || test "$?" -eq 3
+          fingerprint="$(jq -er '
+            select(.error.code == "approval_required") | .error.data |
+            select(.pluginKey == "local.workbench-prompts") |
+            select(.grants.execution == "sandboxed-ui") |
+            select([.grants.capabilities[].kind] == ["storage:own"]) |
+            select([.grants.contributions[].kind] == ["panels"]) |
+            .approvalFingerprint' "$approval")"
+          orca plugin install . --json --approve "$fingerprint" >/dev/null
+          orca plugin open local.workbench-prompts --panel library --json
+          orca plugin shot local.workbench-prompts --panel library --out "$RUNNER_TEMP/panel.png" --json | tee "$RUNNER_TEMP/shot.json"
+          jq -e '.ok and .result.settled and (.result.errors | length == 0)' "$RUNNER_TEMP/shot.json"
+          test -s "$RUNNER_TEMP/panel.png"
