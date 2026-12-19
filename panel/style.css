@@ -82,6 +82,16 @@ header, footer, .buttons, .row-head, .details, .tip, #shortcuts {
 }
 header { padding: 11px 12px 10px 15px; position: relative; z-index: 2 }
 #new { margin-left: auto; padding: 0 9px; min-height: 28px; font-size: 12px }
+#library h1 { letter-spacing: -.02em; font-size: 16px }
+#library h1 span { font-size: 13px; font-weight: 550; letter-spacing: normal }
+@media (max-width: 329px) {
+  #library h1 span { display: none }
+}
+.toolbar { display: flex; gap: 6px }
+.toolbar .search { flex: 1; min-width: 0 }
+#compact { color: var(--sub); padding: 0 7px; border: 1px solid var(--line) }
+#compact[aria-pressed=true] { color: var(--tint); background: var(--wash) }
+#compact svg { width: 18px; height: 18px }
 #count { color: var(--sub); font-size: 12px; font-variant-numeric: tabular-nums }
 .menu {
   display: grid; padding: 5px; gap: 1px;
@@ -123,6 +133,11 @@ header { padding: 11px 12px 10px 15px; position: relative; z-index: 2 }
   background: var(--tint); border-radius: 3px; width: 3px
 }
 .row-head { gap: 0 }
+.compact .row { padding-block: 4px }
+.compact .row-title { font-size: 13px }
+.compact .excerpt, .compact .details { display: none }
+.compact .excerpt:has(mark) { display: -webkit-box; -webkit-line-clamp: 1; margin-bottom: 4px }
+.compact [data-action=fill] { color: var(--tint); padding: 0 5px }
 .row-title {
   font-size: 14px; font-weight: 600;
   padding: 0; min-width: 0; flex: 1;
@@ -159,6 +174,35 @@ mark { color: var(--tint); background: color-mix(in srgb, var(--tint) 16%, trans
 .mark svg { width: 24px; height: 24px }
 .empty p { max-width: 210px; font-size: 12.5px; margin-bottom: 8px; color: var(--sub); text-wrap: balance }
 .empty button:not(.primary) { color: var(--tint); font-size: 12px }
+.welcome { padding: 5px 9px }
+.intro { padding: 16px; background: var(--wash); border-radius: 10px }
+.intro > svg {
+  width: 30px; height: 30px; padding: 5px; border-radius: 8px;
+  background: var(--brand); color: white; margin-bottom: 4px
+}
+.intro h2 { font-size: 16px; margin-bottom: 4px }
+.intro p, #samples p, #credit { font-size: 12.5px; line-height: 1.7; color: var(--sub) }
+.section { display: flex; justify-content: space-between; align-items: center; margin: 18px 0 4px }
+.section button { color: var(--tint); font-size: 12px; padding: 0 1px 0 6px; gap: 0 }
+.sample {
+  display: flex; gap: 10px; align-items: center; width: 100%; padding: 12px 2px;
+  text-align: left; border-radius: 0; border-bottom: 1px solid var(--line)
+}
+.sample-icon { color: var(--tint); border-radius: 8px; background: var(--wash); padding: 8px; display: flex }
+.sample-icon svg { width: 18px; height: 18px }
+.sample:nth-of-type(2) .sample-icon { color: light-dark(#5053a0, #adaeff); background: #8985ed1a }
+.sample:nth-of-type(3) .sample-icon { color: light-dark(#976219, #f5be71); background: #d08b151a }
+.sample-name { flex: 1; min-width: 0 }
+.sample-name strong { font-size: 13.5px; font-weight: 600 }
+.sample-name small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-top: 2px; font-size: 12px }
+.sample-name small, .sample > svg, .welcome > button:not(.sample) { color: var(--sub) }
+.sample:hover, .sample:hover > svg { color: var(--tint) }
+.welcome > button:not(.sample) { margin-top: 14px; width: 100%; font-size: 12px }
+#samples p { margin: 2px 0 10px }
+#sample-actions { display: flex; justify-content: space-between; margin: -8px 0 14px; gap: 4px }
+#sample-actions button { min-width: 0; padding: 0 6px; color: var(--sub); font-size: 12px }
+#try-values:enabled { color: var(--tint); background: var(--wash) }
+#credit { margin: 12px 0 0; font-size: 11.5px }
 
 #secondary header { padding-left: 9px; border-bottom: 1px solid var(--line) }
 #heading { flex: 1 }

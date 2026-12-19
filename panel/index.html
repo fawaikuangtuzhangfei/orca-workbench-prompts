@@ -3,27 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Workbench Prompts · 提示词库</title>
+  <title>PromptKit · 提示词工具箱</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
   <main id="library">
     <header>
-      <h1>提示词库</h1><span id="count"></span>
+      <h1 aria-label="PromptKit · 提示词工具箱">PromptKit<span> · 提示词工具箱</span></h1><span id="count"></span>
       <button type="button" id="new" class="primary" data-icon="plus" disabled>新建</button>
-      <button type="button" id="tools" aria-label="更多操作" title="导入、备份与快捷键" aria-expanded="false" aria-controls="menu" data-icon="dots" disabled></button>
+      <button type="button" id="tools" aria-label="更多操作" title="示例、备份与快捷键" aria-expanded="false" aria-controls="menu" data-icon="dots" disabled></button>
       <div id="menu" class="menu" hidden>
+        <button id="browse" data-icon="book">浏览示例</button>
         <button id="import" data-icon="import">导入提示词</button>
         <button id="export" data-icon="export">导出 JSON 备份</button>
         <button id="help" data-icon="keys">使用技巧</button>
       </div>
     </header>
     <div id="filters">
-      <label class="search"><span data-icon="search"></span>
-        <input type="text" id="search" autocomplete="off" spellcheck="false" aria-label="搜索提示词" placeholder="搜索标题、正文或标签" aria-controls="list">
-        <button id="clear" title="清空搜索" aria-label="清空搜索" data-icon="close" hidden></button>
-        <kbd id="hint">/</kbd>
-      </label>
+      <div class="toolbar">
+        <div class="search"><span data-icon="search"></span>
+          <input type="text" id="search" autocomplete="off" spellcheck="false" aria-label="搜索提示词" placeholder="搜索标题、正文或标签" aria-controls="list">
+          <button id="clear" title="清空搜索" aria-label="清空搜索" data-icon="close" hidden></button>
+          <kbd id="hint">/</kbd>
+        </div>
+        <button type="button" id="compact" aria-pressed="false" aria-label="紧凑视图" title="切换紧凑视图" data-icon="compact"></button>
+      </div>
       <div id="tags-list" aria-label="按标签筛选"></div>
     </div>
     <div id="list" aria-label="提示词列表"><p class="muted">正在读取提示词…</p></div>
@@ -35,18 +39,27 @@
       <button id="edit-preview" data-icon="edit" hidden>编辑</button>
     </header>
     <div id="content">
+      <div id="samples" hidden>
+        <p>选择一条试试。只有点「存为模板」并保存后，示例才会加入你的库。</p>
+        <div id="sample-list"></div>
+      </div>
       <form id="editor" hidden>
         <label>标题<input id="title" required placeholder="例如，追踪调用链" autocomplete="off"></label>
         <label class="body-label">正文<textarea required id="body" rows="9" placeholder="写下要复制的内容…" spellcheck="false"></textarea></label>
         <div class="tip"><button type="button" id="insert-field" data-icon="brace">插入填空</button><span>用 {{字段名}} 标记可替换的内容</span></div>
-        <label>标签<input id="tags" placeholder="用逗号分隔，例如，开发，排查" autocomplete="off"></label>
+        <label>标签<input id="tags" placeholder="用逗号分隔，如 开发，排查" autocomplete="off"></label>
         <div id="suggestions"></div>
       </form>
       <div id="reader" hidden>
         <h2 id="prompt-title"></h2>
+        <div id="sample-actions" hidden>
+          <button id="try-values" data-icon="wand">填入示例值</button>
+          <button id="source" title="复制灵感来源的 X 帖子链接" data-icon="link">复制出处</button>
+        </div>
         <div id="fields"></div>
         <div class="caption" id="preview-label">正文</div>
         <div id="preview"></div>
+        <p id="credit" hidden>根据数字生命卡兹克在 X 分享的思路改写。</p>
       </div>
       <div id="importer" hidden>
         <p>选择 JSON 备份或粘贴内容。只追加新条目，相同标题和正文会跳过。</p>

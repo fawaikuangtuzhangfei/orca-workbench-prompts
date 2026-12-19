@@ -199,7 +199,7 @@ def editing_and_recovery(page):
 
 
 def first_use(page):
-    page.get_by_role("button", name="试用填空示例").click()
+    page.get_by_role("button", name="追踪调用链").click()
     expect(page.locator("#copy-preview")).to_be_disabled()
     page.locator(".field-value").first.fill("submit")
     page.locator(".field-value").last.fill("测试")
@@ -213,6 +213,53 @@ def first_use(page):
     expect(page.locator(".excerpt mark")).to_have_text("断点")
     page.locator("#search").press("Shift+Enter")
     expect(page.locator(".field-value").first).to_have_value("")
+
+
+def examples_and_density(page):
+    page.get_by_role("button", name="100 倍性能挑战").click()
+    page.locator(".field-value").first.fill("报告生成")
+    page.locator("#try-values").click()
+    expect(page.locator(".field-value").first).to_have_value("报告生成")
+    expect(page.locator("#preview")).to_contain_text("每秒处理行数")
+    page.locator("#copy-preview").click()
+    page.locator("#source").click()
+    assert page.evaluate("fixture.copies[1]").endswith("/2130126462825243134")
+    assert "报告生成" in page.evaluate("fixture.copies[0]")
+    assert page.evaluate("sessionStorage.length") == 0
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="浏览全部示例").click()
+    samples = page.locator("#sample-list .sample")
+    expect(samples).to_have_count(12)
+    for i in range(12):
+        samples.nth(i).click()
+        page.locator("#try-values").click()
+        expect(page.locator("#copy-preview")).to_be_enabled()
+        expect(page.locator("#preview")).not_to_contain_text("{{")
+        expect(page.locator("#preview")).not_to_contain_text("undefined")
+        if i == 1:
+            expect(page.locator("#source")).to_be_hidden()
+        else:
+            expect(page.locator("#source")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(samples.nth(i)).to_be_focused()
+    assert page.evaluate("sessionStorage.length") == 0
+    page.keyboard.press("Escape")
+    seed(page, library(("新模板", "先阅读 {{文件}}，再找出关键约束。", ["阅读"])))
+    page.locator("#compact").click()
+    expect(page.locator(".excerpt")).to_be_hidden()
+    page.reload()
+    expect(page.locator("#compact")).to_have_attribute("aria-pressed", "true")
+    page.locator("#search").fill("关键")
+    expect(page.locator(".excerpt mark")).to_have_text("关键")
+    expect(page.locator(".excerpt")).to_be_visible()
+    page.locator('[data-action="fill"]').click()
+    expect(page.locator(".field-value")).to_be_focused()
+    page.keyboard.press("Escape")
+    tool(page, "#browse")
+    expect(samples).to_have_count(12)
+    page.keyboard.press("Escape")
+    expect(page.locator("#search")).to_have_value("关键")
+    assert_fits(page)
 
 
 def import_and_preview(page):
@@ -347,6 +394,7 @@ def run(folder):
         browser = playwright.chromium.launch()
         for check in [
             first_use,
+            examples_and_density,
             keyboard_and_templates,
             editing_and_recovery,
             import_and_preview,

@@ -1,15 +1,22 @@
 {
   "manifestVersion": 2,
   "id": "workbench-prompts",
-  "name": "Workbench Prompts · 提示词库",
-  "version": "1.0.0",
-  "description": "在侧栏搜索、置顶、填空并复制提示词。支持标签和 JSON 备份。Local prompt library with search, tags and reusable fields. Copy only.",
+  "name": "PromptKit · 提示词工具箱",
+  "version": "1.1.0",
+  "description": "搜索、置顶、填空并复制提示词。12 条可试用示例，支持紧凑视图和 JSON 备份。Local prompt library with search, tags and reusable fields. Copy only.",
   "license": "MIT",
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/cover.png",
-    "alt": "A searchable prompt list in light mode and a filled template preview in dark mode"
+    "alt": "PromptKit 示例库与「100 倍性能挑战」填空预览"
   },
+  "screenshots": [
+    {
+      "path": "assets/views.png",
+      "alt": "同一组提示词在深色摘要视图和浅色紧凑视图中的显示效果",
+      "caption": "在摘要和紧凑视图间切换，搜索正文时会显示命中的段落。"
+    }
+  ],
   "engines": { "orca": ">=1.4.291" },
   "execution": "sandboxed-ui",
   "pluginApi": 1,
@@ -17,7 +24,7 @@
     "panels": [
       {
         "id": "library",
-        "title": "提示词",
+        "title": "PromptKit · 提示词工具箱",
         "icon": "book",
         "entry": "panel/index.html",
         "ui": "html",

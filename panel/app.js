@@ -3,6 +3,7 @@ import { emptyLibrary, savePrompt, togglePin, recordCopy, deletePrompt, restoreP
 import { createStore, MAX_LIBRARY_BYTES } from './storage.js'
 import { icon } from './icons.js'
 import { copyPlain } from './clipboard.js'
+import { examples } from './examples.js'
 
 const $ = id => document.getElementById(id)
 const show = (id, visible) => { $(id).hidden = !visible }
@@ -32,6 +33,7 @@ let library = emptyLibrary()
 let activeTag = '', selected = 0, visible = [], ready = false
 let view = 'list', editing, originalDraft, incoming, removed
 let returnTo, lastTrigger, noticeTimer, readEpoch = 0
+let compact = false, exampleIndex = -1
 const pending = new Set()
 
 function notice(message = '', type = 'info') {
@@ -142,7 +144,11 @@ function renderRow(item) {
   line.append(title, pin, edit, copy)
   const description = highlight(node('div', 'excerpt'), excerpt(item.body, $('search').value))
   const details = node('div', 'details')
-  if (fields(item.body).length) details.append(button('填空后复制', 'brace', 'fill', '填空'))
+  if (fields(item.body).length) {
+    const fillButton = button('填空后复制', 'brace', 'fill', compact ? '' : '填空')
+    if (compact) line.insertBefore(fillButton, pin)
+    else details.append(fillButton)
+  }
   for (const tag of item.tags) details.append(node('span', 'tag', tag))
   row.append(line, description, details)
   row.onclick = e => {
@@ -181,6 +187,58 @@ function emptyState(title, note, label, action, symbol = 'notes') {
   state.append(mark, node('h2', '', title), node('p', '', note), btn)
   return state
 }
+function sampleButton(item, index) {
+  const btn = button(item.title, null, null)
+  btn.className = 'sample'
+  const badge = node('span', 'sample-icon')
+  badge.append(icon(['speed', 'trace', 'shield'][index] || 'notes'))
+  const caption = node('span', 'sample-name')
+  caption.append(node('strong', '', item.title), node('small', '', item.hints.join(' · ')))
+  btn.append(badge, caption, icon('arrow'))
+  btn.onclick = () => {
+    exampleIndex = view === 'samples' ? index : -1
+    openReader(item, true)
+  }
+  return btn
+}
+function browseSamples(index = 0) {
+  editing = null
+  openView('samples', '示例库')
+  $('sample-list').replaceChildren(...examples.map(sampleButton))
+  $('sample-list').children[index].focus()
+  exampleIndex = -1
+}
+$('browse').onclick = () => browseSamples()
+function welcome() {
+  const box = node('div', 'welcome')
+  const intro = node('div', 'intro')
+  intro.append(icon('brace'), node('h2', '', '从一个好问题开始'), node('p', '', '点「新建」写下常用提示词，或先试试下面的模板。'))
+  const section = node('div', 'section')
+  const all = button('浏览全部示例', null, null, '全部 ' + examples.length + ' 条')
+  all.append(icon('arrow'))
+  all.onclick = () => browseSamples()
+  section.append(node('strong', '', '精选示例'), all)
+  const bring = button('导入 JSON', 'import', null, '导入 JSON 备份')
+  bring.onclick = openImport
+  box.append(intro, section, ...examples.slice(0, 3).map(sampleButton), bring)
+  return box
+}
+function setCompact(value) {
+  compact = value
+  $('compact').setAttribute('aria-pressed', String(value))
+  $('compact').title = value ? '显示正文摘要' : '切换紧凑视图'
+  $('list').classList.toggle('compact', value)
+}
+$('compact').onclick = async () => {
+  const id = visible[selected]?.id
+  setCompact(!compact)
+  renderList(id, null)
+  try {
+    await window.orca.storage.set('compact', compact)
+  } catch {
+    notice('视图已切换，但未能保存偏好', 'error')
+  }
+}
 function resetFilters() {
   $('search').value = ''
   activeTag = ''
@@ -190,6 +248,7 @@ function renderList(focusId, action = 'copy', keepScroll = false) {
   const list = $('list')
   const scroll = list.scrollTop
   $('count').textContent = String(library.items.length)
+  show('count', library.items.length > 0)
   renderTags()
   visible = filterItems(library, $('search').value, activeTag)
   show('clear', !!$('search').value)
@@ -198,16 +257,7 @@ function renderList(focusId, action = 'copy', keepScroll = false) {
   show('shortcuts', !!visible.length)
   $('export').disabled = !library.items.length
   if (!library.items.length) {
-    const box = emptyState('收好常用的提示词', '跨项目使用，复制后由你决定粘贴到哪里。', '新建提示词', () => openEditor())
-    const bring = button('导入 JSON', 'import', null, '导入 JSON 文件')
-    bring.onclick = openImport
-    const sample = button('试用填空示例', 'brace', null, '试用填空示例')
-    sample.onclick = () => openReader({
-      title: '追踪调用链', tags: ['开发'],
-      body: '从 {{入口方法}} 开始，追踪「{{业务场景}}」的调用链。\n\n列出关键分支、数据变化和最适合打断点的位置。'
-    }, true)
-    box.append(bring, sample)
-    list.replaceChildren(box)
+    list.replaceChildren(welcome())
   } else if (!visible.length) {
     list.replaceChildren(emptyState('没有匹配的提示词', '换个关键词，或清除当前筛选。', '清除筛选', () => {
       resetFilters()
@@ -223,7 +273,7 @@ function renderList(focusId, action = 'copy', keepScroll = false) {
   if (idx >= 0 && action) list.children[idx].querySelector('[data-action=' + action + ']')?.focus({ preventScroll: true })
 }
 const timers = new WeakMap()
-function copyItem(item, text, target) {
+function copyItem(item, text, target, message = '已复制到剪贴板') {
   if (!copyPlain(text)) {
     $('manual').value = text
     $('fallback').showModal()
@@ -232,21 +282,22 @@ function copyItem(item, text, target) {
   }
   clearTimeout(timers.get(target))
   target.classList.add('success')
+  const symbol = target.dataset.icon || 'copy'
   target.querySelector('svg')?.replaceWith(icon('check'))
   timers.set(target, setTimeout(() => {
     target.classList.remove('success')
-    target.querySelector('svg')?.replaceWith(icon('copy'))
+    target.querySelector('svg')?.replaceWith(icon(symbol))
   }, 1600))
-  notice('已复制到剪贴板')
-  if (item.id) update(Symbol(), lib => recordCopy(lib, item.id), null, () => notice('已复制，但未能保存最近使用顺序', 'error'))
+  notice(message)
+  if (item?.id) update(Symbol(), lib => recordCopy(lib, item.id), null, () => notice('已复制，但未能保存最近使用顺序', 'error'))
 }
 $('done').onclick = () => $('fallback').close()
 $('fallback').onclose = () => { $('manual').value = '' }
 
 function openView(next, heading) {
   notice()
+  if (view === 'list' && next !== 'list') returnTo = document.activeElement
   view = next
-  if (next !== 'list') returnTo = document.activeElement
   show('library', next === 'list')
   show('secondary', next !== 'list')
   $('heading').textContent = heading || ''
@@ -260,6 +311,7 @@ function openView(next, heading) {
   show('edit-preview', reading)
   show('importer', importing)
   show('guide', next === 'guide')
+  show('samples', next === 'samples')
   show('save', edit)
   show('cancel', edit || importing)
   show('copy-preview', reading)
@@ -271,6 +323,7 @@ function openView(next, heading) {
 function goHome(focusId) {
   const lastId = editing?.id
   fileEpoch++
+  exampleIndex = -1
   openView('list')
   $('fields').replaceChildren()
   $('preview').replaceChildren()
@@ -285,7 +338,8 @@ function goHome(focusId) {
     renderList(lastId, null, true)
     const ref = lastTrigger || returnTo
     const btn = lastId && $('list').querySelector('[data-id="' + lastId + '"] [data-action="' + (ref?.dataset.action || 'preview') + '"]')
-    const target = btn || (ref?.offsetWidth ? ref : library.items.length ? $('search') : $('new'))
+    const sample = ref?.classList.contains('sample') && [...$('list').querySelectorAll('.sample')].find(el => el.title === ref.title)
+    const target = btn || sample || (ref?.offsetWidth ? ref : library.items.length ? $('search') : $('new'))
     target.focus({ preventScroll: true })
     if (btn) btn.scrollIntoView({ block: 'nearest' })
   }
@@ -298,6 +352,12 @@ function back() {
   if (pending.has('save')) return
   if (view === 'edit' && draft().some((s, i) => s !== originalDraft[i])) {
     $('discard').showModal()
+    return
+  }
+  if (exampleIndex >= 0) {
+    $('fields').replaceChildren()
+    $('preview').replaceChildren()
+    browseSamples(exampleIndex)
     return
   }
   goHome()
@@ -381,6 +441,10 @@ function openReader(item, withFields) {
   $('edit-preview').replaceChildren(icon('edit'), item.id ? '编辑' : '存为模板')
   openView(withFields ? 'fill' : 'preview', withFields ? '填空复制' : '预览')
   $('prompt-title').textContent = item.title
+  show('sample-actions', !!item.hints)
+  show('credit', !!item.source)
+  show('source', !!item.source)
+  $('source').onclick = () => copyItem(null, item.source, $('source'), '已复制原帖链接')
   $('preview-label').textContent = withFields ? '复制预览' : '正文'
   $('copy-preview').replaceChildren(icon('copy'), withFields ? '复制结果' : '复制正文')
   $('fields').replaceChildren()
@@ -390,17 +454,25 @@ function openReader(item, withFields) {
       const label = node('label', '', name)
       const input = node('textarea', 'field-value')
       input.rows = 1
-      input.placeholder = '填写' + name
+      input.placeholder = item.hints ? '例如，' + item.hints[inputs.length] : '填写' + name
       input.oninput = refresh
       label.append(input)
       $('fields').append(label)
       inputs.push([name, input])
     }
   }
+  $('try-values').onclick = () => {
+    inputs.forEach(([, el], index) => {
+      if (!el.value.trim()) el.value = item.hints[index]
+    })
+    refresh()
+    $('copy-preview').focus()
+  }
   function refresh() {
     const values = Object.fromEntries(inputs.filter(([, el]) => el.value.trim()).map(([name, el]) => [name, el.value]))
     $('preview').textContent = withFields ? fill(item.body, values) : item.body
     $('copy-preview').disabled = inputs.some(([, el]) => !el.value.trim())
+    $('try-values').disabled = !$('copy-preview').disabled
   }
   refresh()
   if (inputs.length) inputs[0][1].focus()
@@ -428,7 +500,7 @@ $('help').onclick = () => openView('guide', '使用技巧')
 $('export').onclick = async () => {
   try {
     const response = await window.orca.files.saveAs({
-      suggestedName: 'workbench-prompts-' + new Date().toISOString().slice(0, 10) + '.json',
+      suggestedName: 'promptkit-' + new Date().toISOString().slice(0, 10) + '.json',
       mimeType: 'application/json',
       data: JSON.stringify(library, null, 2)
     })
@@ -567,4 +639,5 @@ async function refresh() {
   }
 }
 store.watch(refresh)
-void refresh()
+window.orca.storage.get('compact').then(value => setCompact(value === true))
+  .catch(() => setCompact(false)).then(refresh)
