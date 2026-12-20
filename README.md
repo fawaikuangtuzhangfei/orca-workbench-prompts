@@ -2,27 +2,31 @@
 
 在 Orca 右侧栏里搜索、整理和复制常用提示词。所有项目共用一个本地库。复制后由你选择粘贴到哪个对话。
 
-**精选提示词整理自数字生命卡兹克（@Khazix0918）在 X 的两篇分享。** 10 条 Agent 工作方法按原帖顺序排列，另附「100 倍性能挑战」。直接复制即可使用。
+**11 条精选提示词可直接复制，也能一键导入个人库。** 内容整理自数字生命卡兹克（@Khazix0918）在 X 的两篇分享，包含 10 条 Agent 工作方法和「100 倍性能挑战」。
 
-![PromptKit 精选提示词与正文预览](assets/cover.png)
+![从精选列表一键导入，再用「卡兹克提示词」标签查看个人库中的条目](assets/cover.png)
 
 ## 安装
 
 需要 Orca 桌面版 1.4.291 或以上。在 **Settings → Plugins** 搜索 **PromptKit**，确认发布者为 `fawaikuangtuzhangfei`，或打开 [Orca 社区插件页](https://orca.dev/plugins/fawaikuangtuzhangfei/orca-workbench-prompts)。也可以通过命令行安装。
 
 ```sh
-orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.2.0 --json
+orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.3.0 --json
 ```
 
 命令行会显示本次安装的权限和确认命令。确认执行方式为 `sandboxed-ui`、权限仅为 `storage:own`，再执行 Orca 返回的确认命令。安装后在右侧栏点书本图标打开 PromptKit。已有用户直接更新即可，插件标识保持不变。
 
 ## 精选提示词
 
-首次打开时，首页展示前五条，点「全部 11 条」浏览完整列表。已有个人提示词时，点顶栏的「精选」就能回来。
+首次使用，点首页的「全部 11 条」。已有个人提示词时，点顶栏的「精选」。
+
+**全部导入**会把精选保存到当前用户的本地库，并自动选中「卡兹克提示词」标签。新条目还保留用途标签，例如「排查」或「性能」。点「全部」可以回到完整个人库。安装和升级不会自动添加条目。
+
+如果你以前存过其中一条，标题和正文都相同时，只会补上缺少的来源标签。已有标签、置顶和个人内容都会保留。同名的改写版和内置版可以共存。全部入库后，按钮会变成「查看已导入」。以后删除了某条，重新导入即可补回。
 
 - 点标题阅读全文，点右侧的复制图标直接复制正文。正文里不附加标题、署名或链接。
 - 用 ↑ ↓ 在条目间移动，Home 和 End 跳到首尾，Tab 在标题和复制按钮间切换。按 Esc 返回原来的位置。
-- 想改成自己的版本，点「存入我的库」，编辑后保存。直接复制或取消编辑都不会往个人库添加条目。
+- 只想保存一条，点标题后选「存入我的库」。保存前可以修改正文和默认标签。直接复制或取消编辑都不会往个人库添加条目。
 
 第 1 条是[卡兹克分享的 10 条 Agent 提示词](https://x.com/Khazix0918/status/2122268349707219333)中的短引文，第 2 至 10 条是对应主题的整理版。第 11 条整理自[100 倍优化思路](https://x.com/Khazix0918/status/2130126462825243134)。每条都保留了原帖链接，可在详情页点「复制出处」。引文归原作者所有。PromptKit 由社区独立开发。
 
@@ -75,7 +79,9 @@ orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.2.0 --json
 
 ## English
 
-A local, Chinese-language prompt library for Orca Desktop. Browse 11 prompts based on two posts by [@Khazix0918](https://x.com/Khazix0918), including one short quotation and ten adaptations. Copy the text or save your own version. Search your library by title, text and tags. Fill repeated `{{fields}}` once. In search, Enter copies the original text and Shift+Enter opens the template. Ctrl/Cmd+Enter saves an edit or copies the filled preview. The sidebar requests only `storage:own`. No worker, terminal access, telemetry or automatic sending.
+A local, Chinese-language prompt library for Orca Desktop. Browse 11 prompts based on two posts by [@Khazix0918](https://x.com/Khazix0918), including one short quotation and ten adaptations. Copy one, customize a draft or choose **全部导入** to add the collection to your library. Exact title and body matches get the missing source tag. Personal edits stay intact. Each user chooses whether to import.
+
+Search by title, text and tags. Fill repeated `{{fields}}` once. In search, Enter copies the original text and Shift+Enter opens the template. Ctrl/Cmd+Enter saves an edit or copies the filled preview. The sidebar requests only `storage:own`. No worker, terminal access, telemetry or automatic sending.
 
 ## Development
 

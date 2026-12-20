@@ -2,7 +2,9 @@
 // discussion, followed by a separate performance prompt. No personal data.
 const agentPost = 'https://x.com/Khazix0918/status/2122268349707219333'
 const speedPost = 'https://x.com/Khazix0918/status/2130126462825243134'
+export const curatedTag = '卡兹克提示词'
 
+/** @param {string} title @param {string} tag @param {string} body */
 function prompt(title, tag, body, { source = agentPost, quoted = false } = {}) {
   return { title, tags: [tag], body, source, quoted }
 }

@@ -1,8 +1,9 @@
 import { assert, test } from 'orca/testing'
 import {
-  deletePrompt, emptyLibrary, excerpt, fields, fill, filterItems, mergeLibrary,
+  deletePrompt, emptyLibrary, excerpt, fields, fill, filterItems, mergeCurated, mergeLibrary,
   parseImport, recordCopy, restorePrompt, savePrompt, togglePin, validateLibrary
 } from '../panel/model.js'
+import { curatedTag, examples } from '../panel/examples.js'
 
 const body = '  # Review\r\n\r\n    - {{模块}}\n\n  '
 const prompt = { id: 2, title: '代码检查', body, pinned: true }
@@ -62,6 +63,62 @@ test('merging skips matching title/body and remaps other IDs without changing ex
   assert.equal(current.items.length, 1)
   assert.equal(incoming.items[1].id, 1)
   assert.equal(mergeLibrary(library, incoming).added, 0)
+})
+
+test('curated imports copy only personal fields in original order and never write twice', () => {
+  const before = structuredClone(examples)
+  const { library, added, tagged, unchanged } = mergeCurated(emptyLibrary(), examples, curatedTag)
+  assert.deepEqual([added, tagged, unchanged], [11, 0, 0])
+  assert.equal(curatedTag, '卡兹克提示词')
+  assert.deepEqual(library.items, examples.map(({ title, body, tags }, i) => ({
+    id: i + 1, pinned: false, title, body, tags: [curatedTag, ...tags]
+  })))
+  assert.equal(library.nextId, 12)
+  assert.deepEqual(parseImport(JSON.stringify(library)), library)
+  const again = mergeCurated(library, examples, curatedTag)
+  assert.equal(again.library, library)
+  assert.deepEqual([again.added, again.tagged, again.unchanged], [0, 0, 11])
+  assert.deepEqual(examples, before)
+})
+
+test('curated imports tag only one exact match, preferring an already tagged copy', () => {
+  const sample = examples[0]
+  for (const alreadyTagged of [false, true]) {
+    const first = togglePin(savePrompt(emptyLibrary(), { ...sample, tags: ['常用'] }), 1)
+    const second = savePrompt(first, { ...sample, tags: alreadyTagged ? [curatedTag] : ['旧版'] })
+    const current = savePrompt(second, { ...sample, body: sample.body + '\n' })
+    const before = structuredClone(current)
+    const result = mergeCurated(current, examples, curatedTag)
+    assert.equal(result.added, 10)
+    assert.equal(result.tagged, alreadyTagged ? 0 : 1)
+    assert.equal(result.unchanged, alreadyTagged ? 1 : 0)
+    assert.equal(result.ids[0], alreadyTagged ? 2 : 1)
+    assert.deepEqual(result.library.items[0], {
+      ...first.items[0], tags: alreadyTagged ? ['常用'] : ['常用', curatedTag]
+    })
+    assert.deepEqual(result.library.items.slice(1, 3), before.items.slice(1))
+    assert.equal(result.library.nextId, 14)
+    assert.equal(filterItems(result.library, '', curatedTag).length, 11)
+    assert.deepEqual(current, before)
+  }
+})
+
+test('same-title rewrites keep their ids and whitespace, exhausted ids prevent partial import', () => {
+  const sample = examples[0]
+  const edited = savePrompt(emptyLibrary(), { ...sample, body: sample.body + ' ' })
+  const current = { ...edited, nextId: 37 }
+  const result = mergeCurated(current, [sample], curatedTag)
+  assert.deepEqual(result.library.items[0], edited.items[0])
+  assert.equal(result.library.items[1].id, 37)
+  assert.equal(result.library.items[1].body, sample.body)
+  assert.deepEqual(result.library.items[1].tags, [curatedTag, '排查'])
+  const exhausted = { ...edited, nextId: 0xfffffffe }
+  assert.throws(() => mergeCurated(exhausted, examples, curatedTag), /编号/)
+  assert.equal(exhausted.items.length, 1)
+  const full = { ...savePrompt(emptyLibrary(), sample), nextId: 0xffffffff }
+  const tagged = mergeCurated(full, [sample], curatedTag)
+  assert.equal(tagged.tagged, 1)
+  assert.equal(tagged.library.nextId, full.nextId)
 })
 
 test('edit, pin, copy, delete and undo preserve snapshots and never reuse removed IDs', () => {

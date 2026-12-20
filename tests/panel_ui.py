@@ -14,12 +14,13 @@ from playwright.sync_api import expect, sync_playwright
 PANEL = Path(__file__).resolve().parents[1] / "panel"
 URL = "https://panel.test/index.html"
 ROWS = "article.row"
+SOURCE_TAG = "卡兹克提示词"
 TEMPLATE = "从 {{入口方法}} 开始，追踪「{{业务场景}}」的调用链。\n\n列出关键分支、数据变化和最适合打断点的位置。"
 
 # Keep state only within this page session, including across page.reload().
 STORAGE_HOST = """
 const listeners = new Set()
-const host = window.fixture = { copies: [], denyCopy: false, denyWrite: false }
+const host = window.fixture = { copies: [], denyCopy: false, denyWrite: false, saves: 0 }
 const changed = key => listeners.forEach(fn => fn({ key }))
 window.orca = {
   locale: 'zh-CN',
@@ -28,6 +29,7 @@ window.orca = {
     async set(key, value) {
       if (host.denyWrite) throw Error('Storage full')
       sessionStorage.setItem(key, JSON.stringify(value))
+      if (key === 'library') host.saves++
       changed(key)
     },
     async delete(key) { sessionStorage.removeItem(key); changed(key) },
@@ -224,6 +226,7 @@ def first_use(page):
     assert page.evaluate("sessionStorage.length") == 0
     page.locator("#edit-preview").click()
     expect(page.locator("#body")).to_have_value(body)
+    expect(page.locator("#tags")).to_have_value(f"{SOURCE_TAG}，排查")
     assert page.evaluate("sessionStorage.length") == 0
     page.locator("#save").click()
     expect(page.locator(ROWS)).to_have_count(1)
@@ -233,6 +236,164 @@ def first_use(page):
     assert page.evaluate("fixture.copies") == [body, body]
     tool(page, "#export")
     assert page.evaluate("fixture.backup.items[0].body") == body
+    assert page.evaluate("fixture.backup.items[0].tags") == [SOURCE_TAG, "排查"]
+    page.locator("#featured").click()
+    page.locator("#sample-list .sample").first.click()
+    page.locator("#edit-preview").click()
+    page.locator("#save").click()
+    expect(page.locator("#library")).to_be_visible()
+    assert page.evaluate("fixture.saves") == 1
+
+
+def curated_import(page):
+    page.locator("#browse-all").click()
+    action = page.locator("#import-curated")
+    expect(action).to_have_text("全部导入")
+    expect(page.locator("#curated-summary")).to_contain_text("11")
+    assert page.evaluate("fixture.saves") == 0
+    for width in (240, 280, 349, 420):
+        page.set_viewport_size({"width": width, "height": 460})
+        assert_fits(page)
+    # Two activations in the same tick must publish only one snapshot.
+    action.evaluate("button => { button.click(); button.click() }")
+    expect(page.locator(ROWS)).to_have_count(11)
+    expect(page.locator("#tags-list [aria-pressed=true]")).to_have_text(SOURCE_TAG)
+    expect(page.locator("#notice")).to_contain_text("新增 11 条")
+    assert page.evaluate("fixture.saves") == 1
+    assert page.evaluate("fixture.copies") == []
+    tool(page, "#export")
+    backup = page.evaluate("fixture.backup")
+    entries = backup["items"]
+    assert len({item["id"] for item in entries}) == 11
+    assert all(
+        set(item) == {"id", "title", "body", "pinned", "tags"}
+        and not item["pinned"]
+        and item["tags"][0] == SOURCE_TAG
+        and len(item["tags"]) == 2
+        for item in entries
+    )
+    assert entries[0]["tags"][1] == "排查" and entries[-1]["tags"][1] == "性能"
+    bundled = page.evaluate("async () => (await import('./examples.js')).examples")
+    assert [(item["title"], item["body"]) for item in entries] == [
+        (item["title"], item["body"]) for item in bundled
+    ]
+
+    page.reload()
+    expect(page.locator(ROWS)).to_have_count(11)
+    page.locator("#featured").click()
+    expect(action).to_have_text("查看已导入")
+    action.press("Space")
+    expect(page.locator("#tags-list [aria-pressed=true]")).to_have_text(SOURCE_TAG)
+    assert page.evaluate("fixture.saves") == 0
+    page.evaluate("sessionStorage.clear()")
+    page.reload()
+    seed(page, backup, via_file=True)
+    tool(page, "#export")
+    assert page.evaluate("fixture.backup") == backup
+
+
+def partial_import_and_retry(page):
+    first = page.locator(".welcome .sample").first
+    first.click()
+    title = page.locator("#prompt-title").text_content()
+    body = page.locator("#preview").text_content()
+    page.keyboard.press("Escape")
+    custom_tags = [f"自己的标签{i}" for i in range(12)]
+    data = library((title, body, custom_tags), (title, "我的改写", ["个人"]))
+    seed(page, data)
+    page.locator("#search").fill("我的改写")
+    page.locator("#featured").click()
+    summary = page.locator("#curated-summary")
+    expect(summary).to_contain_text("新增 10 条")
+    expect(summary).to_contain_text("补标签 1 条")
+    action = page.locator("#import-curated")
+    page.evaluate("fixture.denyWrite = true")
+    action.click()
+    expect(page.locator("#notice.error")).to_be_visible()
+    expect(action).to_be_enabled()
+    assert page.evaluate("JSON.parse(sessionStorage.library).data") == data
+    page.evaluate("fixture.denyWrite = false")
+    action.press("Enter")
+    expect(page.locator("#notice")).to_contain_text("新增 10 条")
+    expect(page.locator("#notice")).to_contain_text("补标签 1 条")
+    expect(page.locator("#search")).to_have_value("")
+    active = page.locator("#tags-list [aria-pressed=true]")
+    expect(active).to_have_text(SOURCE_TAG)
+    expect(active).to_be_in_viewport(ratio=0.95)
+    expect(page.locator(ROWS)).to_have_count(11)
+    expect(page.locator(ROWS).first.locator('[data-action="pin"]')).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    page.locator("#tags-list").get_by_text("全部", exact=True).click()
+    expect(page.locator(ROWS)).to_have_count(12)
+    tool(page, "#export")
+    saved = page.evaluate("fixture.backup.items")
+    assert saved[0] == {**data["items"][0], "tags": [*custom_tags, SOURCE_TAG]}
+    assert saved[1] == data["items"][1]
+    assert page.evaluate("fixture.saves") == 2
+
+    # A copy changes tag order on the next search. Keep the filter visible
+    # after the source tag moves from the far right to the start of the bar.
+    page.locator("#featured").click()
+    page.locator("#import-curated").click()
+    page.locator(ROWS).nth(1).locator('[data-action="copy"]').click()
+    page.wait_for_function("fixture.saves === 3")
+    page.locator("#search").fill("Git")
+    expect(active).to_have_text(SOURCE_TAG)
+    expect(active).to_be_in_viewport(ratio=0.95)
+    expect(page.locator("#search")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(active).to_have_text("全部")
+    expect(active).to_be_in_viewport(ratio=0.95)
+
+
+def independent_libraries(page):
+    other = page.context.browser.new_page()
+    try:
+        other.route("**/*", serve_panel)
+        other.add_init_script(HOST)
+        other.goto(URL)
+        for panel in (page, other):
+            panel.locator("#browse-all").click()
+        page.locator("#import-curated").click()
+        expect(page.locator(ROWS)).to_have_count(11)
+        expect(other.locator("#import-curated")).to_have_text("全部导入")
+        assert other.evaluate("sessionStorage.length") == 0
+        other.locator("#import-curated").click()
+        expect(other.locator(ROWS)).to_have_count(11)
+        # A second panel in the first profile removes its items while browsing.
+        page.locator("#featured").click()
+        expect(page.locator("#import-curated")).to_have_text("查看已导入")
+        page.evaluate("orca.storage.delete('library')")
+        expect(page.locator("#import-curated")).to_have_text("全部导入")
+        other.reload()
+        expect(other.locator(ROWS)).to_have_count(11)
+    finally:
+        other.close()
+
+
+def curated_limits(page):
+    # A nearly full but valid backup must survive a rejected bulk import.
+    seed(page, library(("长提示词", "x" * (1024**2 - 512), [])), via_file=True)
+    revision = page.evaluate("sessionStorage.library")
+    page.locator("#featured").click()
+    page.locator("#import-curated").click()
+    expect(page.locator("#notice.error")).to_contain_text("1 MiB")
+    assert page.evaluate("sessionStorage.library") == revision
+    page.keyboard.press("Escape")
+    tool(page, "#export")
+    assert page.evaluate("fixture.backup.items[0].body.length") == 1024**2 - 512
+
+    # No ids available for new entries. Reading and copying must still work.
+    page.evaluate("sessionStorage.clear()")
+    page.reload()
+    seed(page, {**library(("已有条目", "保留", [])), "nextId": 0xFFFFFFFF})
+    page.locator("#featured").click()
+    expect(page.locator("#import-curated")).to_be_disabled()
+    expect(page.locator("#curated-summary")).to_contain_text("编号")
+    page.locator("#sample-list .sample-copy").first.click()
+    assert "第一性原理" in page.evaluate("fixture.copies.pop()")
+    assert page.evaluate("fixture.saves") == 1
 
 
 def curated_prompts(page):
@@ -532,6 +693,10 @@ def run(folder):
         for check in [
             first_use,
             curated_prompts,
+            curated_import,
+            partial_import_and_retry,
+            independent_libraries,
+            curated_limits,
             curated_navigation,
             examples_and_density,
             keyboard_and_templates,

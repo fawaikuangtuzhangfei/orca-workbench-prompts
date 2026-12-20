@@ -1,10 +1,10 @@
 import { emptyLibrary, savePrompt, togglePin, recordCopy, deletePrompt, restorePrompt,
-  filterItems, fields, fill, mergeLibrary, parseImport } from './model.js'
+  filterItems, fields, fill, curatedContent, mergeCurated, mergeLibrary, parseImport } from './model.js'
 import { createStore, MAX_LIBRARY_BYTES } from './storage.js'
 import { icon } from './icons.js'
 import { copyPlain } from './clipboard.js'
 import { node, button, promptRow, emptyState, sampleRow } from './views.js'
-import { examples } from './examples.js'
+import { curatedTag, examples } from './examples.js'
 
 const $ = id => document.getElementById(id)
 const show = (id, visible) => { $(id).hidden = !visible }
@@ -65,6 +65,9 @@ function allTags() {
   return [...tags.values()]
 }
 
+function focusActiveTag() {
+  $('tags-list').querySelector('[aria-pressed=true]')?.focus({ preventScroll: true })
+}
 function renderTags() {
   const tags = allTags()
   activeTag = tags.find(tag => tag.toLowerCase() === activeTag.toLowerCase()) ?? ''
@@ -77,13 +80,14 @@ function renderTags() {
     btn.onclick = () => {
       activeTag = tag
       renderList()
-      const focus = bar.querySelector('[aria-pressed=true]')
-      focus?.focus({ preventScroll: true })
-      focus?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      focusActiveTag()
     }
     return btn
   }))
   bar.scrollLeft = pos
+  // Copy recency can reorder tags on a search. Reveal the current filter
+  // without moving focus away from the search input.
+  bar.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 for (const id of ['tags-list', 'suggestions']) {
   $(id).addEventListener('wheel', event => {
@@ -129,8 +133,53 @@ function readSample(item, target) {
 function renderSample(item, index) {
   return sampleRow(item, index, readSample, (text, target) => copyItem(null, text, target))
 }
+function showImported() {
+  $('search').value = ''
+  activeTag = curatedTag
+  goHome()
+  $('list').scrollTop = 0
+  focusActiveTag()
+}
+function importCounts({ added, tagged }) {
+  const counts = []
+  if (added) counts.push('新增 ' + added + ' 条')
+  if (tagged) counts.push('补标签 ' + tagged + ' 条')
+  return counts.join('，')
+}
+async function importCurated() {
+  let result
+  await update('save', lib => {
+    // A second panel may have changed the library since the preview.
+    result = mergeCurated(lib, examples, curatedTag)
+    return result.library
+  }, () => {
+    showImported()
+    notice(importCounts(result) || '已全部导入')
+  })
+  if (view === 'samples') $('import-curated').focus({ preventScroll: true })
+}
+function previewCurated() {
+  const action = $('import-curated')
+  const summary = $('curated-summary')
+  try {
+    const counts = importCounts(mergeCurated(library, examples, curatedTag))
+    action.disabled = false
+    action.classList.toggle('primary', !!counts)
+    action.replaceChildren(icon(counts ? 'import' : 'book'), counts ? '全部导入' : '查看已导入')
+    action.onclick = counts ? importCurated : showImported
+    summary.className = ''
+    summary.replaceChildren(node('span', 'tag', curatedTag),
+      node('span', '', counts ? '将' + counts : examples.length + ' 条均已导入'))
+  } catch (error) {
+    action.disabled = true
+    action.replaceChildren(icon('import'), '全部导入')
+    summary.className = 'danger'
+    summary.textContent = error.message + '，仍可预览和复制。'
+  }
+}
 function browseSamples() {
   openView('samples', '精选提示词')
+  previewCurated()
   const list = $('sample-list')
   if (!list.childElementCount) list.append(...examples.map(renderSample))
   const target = sampleReturn?.button || list.querySelector('.sample')
@@ -197,12 +246,12 @@ function renderList(focusId, action = 'copy', keepScroll = false) {
   $('count').textContent = String(library.items.length)
   show('count', library.items.length > 0)
   show('featured', library.items.length > 0)
+  show('filters', !!library.items.length)
   renderTags()
   const query = $('search').value
   visible = filterItems(library, query, activeTag)
   show('clear', !!$('search').value)
   show('hint', !$('search').value)
-  show('filters', !!library.items.length)
   show('shortcuts', !!visible.length)
   $('export').disabled = !library.items.length
   if (!library.items.length) {
@@ -257,12 +306,13 @@ function openView(next, heading) {
   const edit = next === 'edit'
   const importing = next === 'import'
   show('editor', edit)
-  show('remove', edit && !!editing)
+  show('remove', edit && !!editing?.id)
   show('reader', reading)
   show('edit-preview', reading)
   show('importer', importing)
   show('guide', next === 'guide')
   show('samples', next === 'samples')
+  show('import-curated', next === 'samples')
   show('save', edit)
   show('cancel', edit || importing)
   show('copy-preview', reading)
@@ -304,9 +354,12 @@ function goHome(focusId) {
 function draft() {
   return [$('title').value, $('body').value, $('tags').value]
 }
+function draftChanged() {
+  return draft().some((s, i) => s !== originalDraft[i])
+}
 function back() {
   if (pending.has('save')) return
-  if (view === 'edit' && draft().some((s, i) => s !== originalDraft[i])) {
+  if (view === 'edit' && draftChanged()) {
     $('discard').showModal()
     return
   }
@@ -322,11 +375,12 @@ $('keep').onclick = () => $('discard').close()
 $('drop').onclick = () => { $('discard').close(); leaveView() }
 $('new').onclick = () => openEditor()
 function openEditor(item) {
-  editing = item?.id ? item : null
-  openView('edit', editing ? '编辑提示词' : '新建提示词')
-  $('title').value = item?.title ?? ''
-  $('body').value = item?.body ?? ''
-  $('tags').value = item?.tags.join('，') ?? ''
+  editing = item
+  const initial = item?.source ? curatedContent(item, curatedTag) : item
+  openView('edit', item?.id ? '编辑提示词' : '新建提示词')
+  $('title').value = initial?.title ?? ''
+  $('body').value = initial?.body ?? ''
+  $('tags').value = initial?.tags.join('，') ?? ''
   originalDraft = draft()
   $('suggestions').replaceChildren(...allTags().map(tag => {
     const btn = button('添加标签 ' + tag, null, null, tag)
@@ -354,8 +408,19 @@ $('insert-field').onclick = () => {
 }
 $('editor').onsubmit = e => {
   e.preventDefault()
+  if (editing?.source && !draftChanged()) {
+    const sample = editing
+    let result
+    return update('save', lib => {
+      result = mergeCurated(lib, [sample], curatedTag)
+      return result.library
+    }, () => {
+      goHome(result.ids[0])
+      notice(result.unchanged ? '已在我的库中' : '已保存')
+    })
+  }
   const [title, body, tagText] = draft()
-  const original = editing
+  const original = editing?.id ? editing : null
   // Input controls normalize newlines and display tags as comma-separated text.
   // Keep the imported values of any fields the user did not change.
   const content = {
@@ -371,7 +436,7 @@ $('editor').onsubmit = e => {
   }, () => { goHome(focus); notice('已保存') })
 }
 $('remove').onclick = () => {
-  if (draft().some((s, i) => s !== originalDraft[i])) {
+  if (draftChanged()) {
     notice('有未保存的修改，请先保存或取消编辑。', 'error')
     return
   }
@@ -591,6 +656,7 @@ async function refresh() {
     ready = true
     $('new').disabled = $('tools').disabled = false
     if (view === 'list') renderList(null, null, !first)
+    else if (view === 'samples') previewCurated()
     else if (view === 'import' && incoming) review(JSON.stringify(incoming))
     if (first && library.items.length) $('search').focus()
   } catch (error) {

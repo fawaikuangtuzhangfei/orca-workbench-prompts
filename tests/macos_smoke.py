@@ -6,7 +6,7 @@ Orca storage is simulated. No desktop browser or Orca session is needed.
 
 import sys
 
-from panel_ui import ROWS, STORAGE_HOST, URL, serve_panel
+from panel_ui import ROWS, SOURCE_TAG, STORAGE_HOST, URL, serve_panel
 from playwright.sync_api import expect, sync_playwright
 
 MAC = sys.platform == "darwin"
@@ -82,6 +82,15 @@ def exercise(page):
     page.locator("#sample-list .sample-copy").last.click()
     check_copy(page, 4, curated)
     page.keyboard.press("Escape")
+    expect(row).to_be_visible()
+
+    page.locator("#featured").click()
+    page.locator("#import-curated").press("Enter")
+    expect(page.locator("#tags-list [aria-pressed=true]")).to_have_text(SOURCE_TAG)
+    expect(page.locator(ROWS)).to_have_count(11)
+    check_copy(page, 4, curated)
+    page.locator("#tags-list").get_by_text("全部", exact=True).click()
+    expect(page.locator(ROWS)).to_have_count(12)
     expect(row).to_be_visible()
 
 

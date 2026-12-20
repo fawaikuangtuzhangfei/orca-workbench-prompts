@@ -2,13 +2,13 @@
   "manifestVersion": 2,
   "id": "workbench-prompts",
   "name": "PromptKit · 提示词工具箱",
-  "version": "1.2.0",
-  "description": "精选提示词整理自数字生命卡兹克在 X 的分享，点一下即可复制。个人库支持全文搜索、标签、置顶、模板填空和 JSON 备份。Local prompt library for Orca.",
+  "version": "1.3.0",
+  "description": "11 条精选提示词整理自数字生命卡兹克在 X 的分享，可一键导入个人库，自动去重并打标签。支持全文搜索、置顶、模板填空和 JSON 备份。Local prompt library for Orca.",
   "license": "MIT",
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/cover.png",
-    "alt": "PromptKit 精选提示词列表和原帖出处，支持直接复制与存入个人库"
+    "alt": "从 PromptKit 精选页一键导入 11 条提示词，个人库自动选中「卡兹克提示词」标签"
   },
   "screenshots": [
     {

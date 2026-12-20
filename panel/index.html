@@ -37,11 +37,13 @@
   <section id="secondary" hidden>
     <header><button id="back" title="返回列表" aria-label="返回列表" data-icon="back"></button>
       <h1 id="heading"></h1><button id="remove" class="danger" data-icon="trash" aria-label="删除提示词" title="删除提示词" hidden></button>
+      <button type="button" id="import-curated" class="primary" aria-describedby="curated-summary" hidden>全部导入</button>
       <button id="edit-preview" data-icon="edit" hidden>编辑</button>
     </header>
     <div id="content">
       <div id="samples" hidden>
         <p class="byline">精选自数字生命卡兹克在 X 的两篇分享。点标题查看全文和出处，点右侧图标复制正文。</p>
+        <div id="curated-summary" role="status"></div>
         <div id="sample-list"></div>
       </div>
       <form id="editor" hidden>

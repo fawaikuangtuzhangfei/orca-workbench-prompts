@@ -78,19 +78,22 @@ function allocate(nextId) {
   return nextId
 }
 
+/** @param {Content} item */
+function contentKey(item) {
+  return JSON.stringify([item.title, item.body])
+}
+
 /** @param {Library} current @param {Library} incoming */
 export function mergeLibrary(current, incoming) {
   // Restore a fresh library exactly, including intentionally repeated entries.
   if (!current.items.length && current.nextId === 1) {
     return { library: incoming, added: incoming.items.length, skipped: 0 }
   }
-  /** @param {Prompt} item */
-  const key = item => JSON.stringify([item.title, item.body])
-  const seen = new Set(current.items.map(key))
+  const seen = new Set(current.items.map(contentKey))
   const items = [...current.items]
   let nextId = current.nextId
   for (const item of incoming.items) {
-    const identity = key(item)
+    const identity = contentKey(item)
     if (seen.has(identity)) continue
     seen.add(identity)
     items.push({ ...item, id: allocate(nextId) })
@@ -99,6 +102,49 @@ export function mergeLibrary(current, incoming) {
   const added = items.length - current.items.length
   const library = added ? { ...current, nextId, items } : current
   return { library, added, skipped: incoming.items.length - added }
+}
+
+/** @param {Content} item @param {string} sourceTag */
+export function curatedContent(item, sourceTag) {
+  return content(item.title, item.body, [sourceTag, ...item.tags])
+}
+
+/** @param {Library} current @param {Content[]} entries @param {string} sourceTag */
+export function mergeCurated(current, entries, sourceTag) {
+  // Existing duplicates may be intentional. Reuse a tagged copy or, failing that, the first.
+  /** @type {Map<string, number>} */
+  const positions = new Map()
+  const items = [...current.items]
+  items.forEach((item, i) => {
+    const key = contentKey(item)
+    const previous = positions.get(key)
+    if (previous === undefined || (item.tags.includes(sourceTag) && !items[previous].tags.includes(sourceTag))) {
+      positions.set(key, i)
+    }
+  })
+  let nextId = current.nextId, added = 0, tagged = 0
+  const ids = []
+  for (const entry of entries) {
+    const data = curatedContent(entry, sourceTag)
+    const key = contentKey(data)
+    const index = positions.get(key)
+    if (index === undefined) {
+      const id = allocate(nextId++)
+      positions.set(key, items.length)
+      items.push({ id, pinned: false, ...data })
+      ids.push(id)
+      added++
+    } else {
+      const item = items[index]
+      ids.push(item.id)
+      if (!item.tags.includes(sourceTag)) {
+        items[index] = { ...item, tags: [...item.tags, sourceTag] }
+        tagged++
+      }
+    }
+  }
+  const library = added || tagged ? { ...current, items, nextId } : current
+  return { library, ids, added, tagged, unchanged: entries.length - added - tagged }
 }
 
 /** @param {Library} lib @param {number} id */

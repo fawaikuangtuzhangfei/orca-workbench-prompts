@@ -1,5 +1,6 @@
 import { assert, test } from 'orca/testing'
-import { emptyLibrary, savePrompt, togglePin } from '../panel/model.js'
+import { emptyLibrary, mergeCurated, savePrompt, togglePin } from '../panel/model.js'
+import { curatedTag, examples } from '../panel/examples.js'
 import { createStore, MAX_LIBRARY_BYTES } from '../panel/storage.js'
 
 type Listener = (event: { key: string }) => void
@@ -44,6 +45,27 @@ test('rapid edits use fresh state and a rejected update does not block the queue
   assert.equal(host.data.size, 1)
   const { items } = await createStore(host).read()
   assert.deepEqual(items.map(item => [item.body, item.pinned]), [['one', false], ['two', true]])
+})
+
+test('a curated batch publishes once, retries safely and never leaves a partial collection', async () => {
+  const host = fakeStorage()
+  const store = createStore(host)
+  const before = await store.update(append('personal'))
+  const importAll = (lib: Library) => mergeCurated(lib, examples, curatedTag).library
+  const set = host.set
+  host.set = async () => { throw new Error('Storage unavailable') }
+  await assert.rejects(store.update(importAll), /保存/)
+  assert.deepEqual(await store.read(), before)
+  let writes = 0
+  host.set = async (key, value) => {
+    writes++
+    await set(key, value)
+  }
+  await Promise.all([store.update(importAll), store.update(importAll)])
+  assert.equal(writes, 1)
+  const saved = await createStore(host).read()
+  assert.equal(saved.items.length, 12)
+  assert.deepEqual(saved.items[0], before.items[0])
 })
 
 test('multi-byte prompts survive chunk boundaries and cleanup after shrinking', async () => {
