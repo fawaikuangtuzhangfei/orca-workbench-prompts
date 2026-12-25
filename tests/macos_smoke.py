@@ -93,6 +93,33 @@ def exercise(page):
     expect(page.locator(ROWS)).to_have_count(12)
     expect(row).to_be_visible()
 
+    page.locator("#manage-tags").click()
+    expect(page.locator("#tag-search")).to_be_focused()
+    page.locator("#tag-search").fill("性能")
+    page.locator("#tag-options .tag-first").click()
+    page.keyboard.press("Escape")
+    expect(page.locator("#tags-list button").nth(1)).to_have_text("性能")
+
+    expect(page.locator(ROWS).first).to_contain_text(title)
+    second = page.locator(ROWS).nth(1)
+    item_id = second.get_attribute("data-id")
+    imported_row = page.locator(f'{ROWS}[data-id="{item_id}"]')
+    imported_row.locator('[data-action="pin"]').click()
+    expect(second).to_have_attribute("data-id", item_id)
+    move = imported_row.locator('[data-action="move"]')
+    move.press("Home")
+    expect(move).to_be_focused()
+    expect(page.locator(ROWS).first).to_have_attribute("data-id", item_id)
+    page.keyboard.press("/")
+    search.press("ArrowDown")
+    search.press("Enter")
+    check_copy(page, 5, prompt)
+    expect(search).to_be_focused()
+    page.reload()
+    expect(page.locator("#tags-list button").nth(1)).to_have_text("性能")
+    expect(page.locator(ROWS).first).to_have_attribute("data-id", item_id)
+    expect(page.locator(ROWS).nth(1)).to_contain_text(title)
+
 
 def main():
     with sync_playwright() as playwright:

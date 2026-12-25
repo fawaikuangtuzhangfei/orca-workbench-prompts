@@ -29,7 +29,10 @@
         </div>
         <button type="button" id="compact" aria-pressed="false" aria-label="紧凑视图" title="切换紧凑视图" data-icon="compact"></button>
       </div>
-      <div id="tags-list" aria-label="按标签筛选"></div>
+      <div id="tag-bar" hidden>
+        <div id="tags-list" role="group" aria-label="按标签筛选"></div>
+        <button id="manage-tags" aria-haspopup="dialog" aria-controls="tag-picker" aria-expanded="false"></button>
+      </div>
     </div>
     <div id="list" aria-label="提示词列表"><p class="muted">正在读取提示词…</p></div>
     <div id="shortcuts"><span><kbd>↑</kbd> <kbd>↓</kbd> 选择</span><span><kbd>Enter</kbd> 复制</span></div>
@@ -72,6 +75,9 @@
       <div id="guide" hidden>
         <h2>快速复制</h2>
         <p>点标题预览，点右侧复制图标复制完整正文。按 <kbd>/</kbd> 搜索，用 <kbd>↑</kbd> <kbd>↓</kbd> 选择，按 <kbd>Enter</kbd> 复制。</p>
+        <h2>整理标签和置顶提示词</h2>
+        <p>点标签栏右侧的「更多」或排序图标，可查找标签、拖动排序。置顶多条后，将鼠标移到标题旁的手柄拖动。手柄聚焦时也能用 ↑ ↓ 调整位置。</p>
+        <p>各筛选共用一套置顶顺序。筛选中拖动只交换可见项的位置。普通提示词按最近复制排列。两套自定顺序仅保存在本机。</p>
         <h2>只填这一次</h2>
         <p>在正文里写上 {{模块名}}，使用时点「填空」，或在搜索框按 Shift + Enter。同名字段只填一次。普通复制会保留这些标记。</p>
         <h2>保存与备份</h2>
@@ -87,6 +93,18 @@
       <button id="merge" class="primary" disabled>确认导入</button>
     </footer>
   </section>
+  <dialog id="tag-picker" aria-labelledby="tag-heading">
+    <div class="picker-head">
+      <h2 id="tag-heading">标签</h2><span id="tag-count"></span>
+      <button id="close-tags" data-icon="close" aria-label="关闭标签列表" title="关闭"></button>
+    </div>
+    <div class="search">
+      <span data-icon="search"></span>
+      <input id="tag-search" type="text" autocomplete="off" spellcheck="false" placeholder="查找标签" aria-label="查找标签" aria-controls="tag-options" autofocus>
+    </div>
+    <div id="tag-options"></div>
+    <div id="tag-tip" role="status"></div>
+  </dialog>
   <dialog id="discard"><h2>放弃未保存的修改？</h2><div class="buttons"><button id="keep">继续编辑</button><button id="drop" class="danger">放弃修改</button></div></dialog>
   <dialog id="fallback"><h2>请手动复制</h2><p>已选中内容，请按 <kbd id="copy-keys"></kbd>。</p><textarea aria-label="待复制的内容" id="manual" readonly rows="7"></textarea><div class="buttons"><button id="done" class="primary">完成</button></div></dialog>
   <div id="notice" hidden role="status" aria-live="polite"><span></span><button id="undo" hidden>撤销</button></div>

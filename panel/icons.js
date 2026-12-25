@@ -1,5 +1,9 @@
 // 20 px line icons. Only static paths are used to build the SVG nodes.
 const paths = {
+  grip: 'M7 5h.01M13 5h.01M7 10h.01M13 10h.01M7 15h.01M13 15h.01',
+  top: 'M4 3h12M10 17V7m-4 4 4-4 4 4',
+  sort: 'M6 16V4L3 7m3-3 3 3m5-3v12l-3-3m3 3 3-3',
+  down: 'm5 8 5 5 5-5',
   book: 'M10 5Q6 2 2 4v12q4-2 8 1 4-3 8-1V4q-4-2-8 1v12',
   compact: 'M3 5h2m3 0h9M3 10h2m3 0h9M3 15h2m3 0h9',
   arrow: 'm8 5 5 5-5 5',
@@ -26,7 +30,7 @@ export function icon(name) {
   const path = document.createElementNS(ns, 'path')
   svg.setAttribute('viewBox', '0 0 20 20')
   svg.setAttribute('aria-hidden', 'true')
-  svg.setAttribute('stroke-width', name === 'dots' ? '3' : '1.65')
+  svg.setAttribute('stroke-width', ['dots', 'grip'].includes(name) ? '3' : '1.65')
   path.setAttribute('d', paths[name])
   svg.append(path)
   return svg

@@ -1,6 +1,10 @@
 import { emptyLibrary, savePrompt, togglePin, recordCopy, deletePrompt, restorePrompt,
   filterItems, fields, fill, curatedContent, mergeCurated, mergeLibrary, parseImport } from './model.js'
 import { createStore, MAX_LIBRARY_BYTES } from './storage.js'
+import { moveVisible, orderPinned, reconcilePins, reconcileTags, restoreSlot } from './order.js'
+import { orderPreference } from './preference.js'
+import { enableReorder } from './reorder.js'
+import { createTagPicker } from './tag-picker.js'
 import { icon } from './icons.js'
 import { copyPlain } from './clipboard.js'
 import { node, button, promptRow, emptyState, sampleRow } from './views.js'
@@ -49,6 +53,7 @@ async function update(key, change, after, fail = report) {
     const next = await store.update(change)
     readEpoch++
     library = next
+    syncOrders()
     after?.()
   } catch (err) {
     fail(err)
@@ -65,39 +70,60 @@ function allTags() {
   return [...tags.values()]
 }
 
+function orderError() {
+  const message = '无法保存排序，请重新调整后重试'
+  if ($('tag-picker').open) {
+    $('tag-tip').classList.add('danger')
+    $('tag-tip').textContent = message
+  }
+  if (!$('notice').hidden && !$('undo').hidden) {
+    notice('已删除提示词。' + message, 'undo')
+    $('notice').classList.add('error')
+  } else notice(message, 'error')
+}
+function renderTags() {
+  const tags = tagOrder.value
+  activeTag = tags.find(tag => tag.toLowerCase() === activeTag.toLowerCase()) ?? ''
+  picker.render(tags, activeTag)
+}
+const tagOrder = orderPreference(window.orca.storage, 'tagOrder', reconcileTags, renderTags, orderError)
+const pinOrder = orderPreference(window.orca.storage, 'pinnedOrder', reconcilePins, () => {
+  if (view !== 'list') return
+  const row = document.activeElement.closest('.row')
+  const id = row ? Number(row.dataset.id) : visible[selected]?.id
+  renderList(id, document.activeElement.dataset.action || null, true)
+}, orderError)
+function syncOrders() {
+  tagOrder.sync(allTags())
+  pinOrder.sync(library.items.filter(item => item.pinned).map(item => item.id))
+}
+const picker = createTagPicker(tag => {
+  activeTag = tag
+  renderList()
+  focusActiveTag()
+}, next => {
+  tagOrder.set(next)
+  renderTags()
+})
 function focusActiveTag() {
   $('tags-list').querySelector('[aria-pressed=true]')?.focus({ preventScroll: true })
 }
-function renderTags() {
-  const tags = allTags()
-  activeTag = tags.find(tag => tag.toLowerCase() === activeTag.toLowerCase()) ?? ''
-  const bar = $('tags-list')
-  if (!tags.length) return bar.replaceChildren()
-  const pos = bar.scrollLeft
-  bar.replaceChildren(...['', ...tags].map(tag => {
-    const btn = button(tag || '全部', null, null, tag || '全部')
-    btn.setAttribute('aria-pressed', String(tag === activeTag))
-    btn.onclick = () => {
-      activeTag = tag
-      renderList()
-      focusActiveTag()
-    }
-    return btn
-  }))
-  bar.scrollLeft = pos
-  // Copy recency can reorder tags on a search. Reveal the current filter
-  // without moving focus away from the search input.
-  bar.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-}
-for (const id of ['tags-list', 'suggestions']) {
-  $(id).addEventListener('wheel', event => {
-    const bar = event.currentTarget
-    if (event.deltaX || event.ctrlKey || bar.scrollWidth <= bar.clientWidth) return
-    const previous = bar.scrollLeft
-    bar.scrollLeft += event.deltaY * (event.deltaMode === 1 ? 18 : 1)
-    if (bar.scrollLeft !== previous) event.preventDefault()
-  }, { passive: false })
-}
+$('suggestions').addEventListener('wheel', event => {
+  const bar = event.currentTarget
+  if (event.deltaX || event.ctrlKey || bar.scrollWidth <= bar.clientWidth) return
+  const previous = bar.scrollLeft
+  bar.scrollLeft += event.deltaY * (event.deltaMode === 1 ? 18 : 1)
+  if (bar.scrollLeft !== previous) event.preventDefault()
+}, { passive: false })
+
+const cancelPinDrag = enableReorder($('list'), '.row:has([data-action=move])', (from, to) => {
+  const ids = visible.filter(item => item.pinned).map(item => item.id)
+  const next = moveVisible(pinOrder.value, ids, from, to)
+  if (next === pinOrder.value) return
+  pinOrder.set(next)
+  renderList(ids[from], 'move', true)
+  document.activeElement.scrollIntoView({ block: 'nearest' })
+})
 // One listener for the list, including rows replaced while searching or pinning.
 $('list').onclick = event => {
   const row = event.target.closest('.row')
@@ -105,6 +131,7 @@ $('list').onclick = event => {
   const target = event.target.closest('button')
   if (!target && (window.getSelection()?.toString() || event.target.closest('.details'))) return
   const action = target?.dataset.action || 'preview'
+  if (action === 'move') return
   const item = itemById(library, Number(row.dataset.id))
   if (!item) return
   select(visible.findIndex(i => i.id === item.id))
@@ -241,6 +268,7 @@ function resetFilters() {
 }
 function renderList(focusId, action = 'copy', keepScroll = false) {
   if (!ready) return
+  cancelPinDrag()
   const list = $('list')
   const scroll = list.scrollTop
   $('count').textContent = String(library.items.length)
@@ -249,7 +277,7 @@ function renderList(focusId, action = 'copy', keepScroll = false) {
   show('filters', !!library.items.length)
   renderTags()
   const query = $('search').value
-  visible = filterItems(library, query, activeTag)
+  visible = orderPinned(filterItems(library, query, activeTag), pinOrder.value)
   show('clear', !!$('search').value)
   show('hint', !$('search').value)
   show('shortcuts', !!visible.length)
@@ -263,7 +291,8 @@ function renderList(focusId, action = 'copy', keepScroll = false) {
       $('search').focus()
     }, 'search'))
   } else {
-    list.replaceChildren(...visible.map(item => promptRow(item, query, compact)))
+    const movable = !!visible[1]?.pinned
+    list.replaceChildren(...visible.map(item => promptRow(item, query, compact, movable)))
   }
   list.scrollTop = keepScroll ? scroll : 0
   const idx = visible.findIndex(i => i.id === focusId)
@@ -293,6 +322,7 @@ $('done').onclick = () => $('fallback').close()
 $('fallback').onclose = () => { $('manual').value = '' }
 
 function openView(next, heading) {
+  cancelPinDrag()
   notice()
   if (view === 'list' && next !== 'list') {
     returnTo = $('menu').contains(document.activeElement) ? $('tools') : document.activeElement
@@ -446,7 +476,7 @@ $('remove').onclick = () => {
     ensureFresh(lib, item)
     // Another panel may have pinned or reordered the entry since editing began.
     const index = lib.items.findIndex(i => i.id === item.id)
-    deleted = { item: lib.items[index], index }
+    deleted = { item: lib.items[index], index, pinSlot: pinOrder.value.indexOf(item.id) }
     return deletePrompt(lib, item.id)
   }, () => {
     removed = deleted
@@ -455,8 +485,9 @@ $('remove').onclick = () => {
   })
 }
 $('undo').onclick = () => {
-  const { item, index } = removed
+  const { item, index, pinSlot } = removed
   update('undo', lib => restorePrompt(lib, item, index), () => {
+    if (item.pinned && pinSlot >= 0) pinOrder.set(restoreSlot(pinOrder.value, item.id, pinSlot))
     removed = null
     renderList(item.id)
     notice('已恢复')
@@ -652,6 +683,7 @@ async function refresh() {
     const fresh = await store.read()
     if (seq !== readEpoch) return
     library = fresh
+    syncOrders()
     const first = !ready
     ready = true
     $('new').disabled = $('tools').disabled = false
@@ -667,6 +699,14 @@ async function refresh() {
     $('list').replaceChildren(emptyState('暂时无法打开提示词库', error.message, '重试', refresh))
   }
 }
-store.watch(refresh)
-window.orca.storage.get('compact').then(value => setCompact(value === true))
-  .catch(() => setCompact(false)).then(refresh)
+async function start() {
+  const [isCompact] = await Promise.all([
+    window.orca.storage.get('compact').catch(() => false),
+    tagOrder.load(),
+    pinOrder.load()
+  ])
+  setCompact(isCompact === true)
+  store.watch(refresh)
+  await refresh()
+}
+start()

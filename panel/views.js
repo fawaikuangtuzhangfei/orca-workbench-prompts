@@ -40,7 +40,15 @@ function highlight(el, text, terms) {
   return el
 }
 
-export function promptRow(item, query, compact) {
+export function moveHandle(label) {
+  const grip = button('调整「' + label + '」顺序', 'grip', 'move')
+  grip.className = 'grip'
+  grip.title = '拖动排序，或聚焦后按 ↑ ↓ 移动'
+  grip.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown Home End')
+  return grip
+}
+
+export function promptRow(item, query, compact, movable = false) {
   const terms = query.toLowerCase().match(/\S+/gu) ?? []
   const row = node('article', 'row')
   row.dataset.id = item.id
@@ -52,6 +60,7 @@ export function promptRow(item, query, compact) {
   const edit = button('编辑', 'edit', 'edit')
   const copy = button('复制正文', 'copy', 'copy')
   const line = node('div', 'row-head')
+  if (item.pinned && movable) line.append(moveHandle(item.title))
   line.append(title, pin, edit, copy)
   const description = highlight(node('div', 'excerpt'), excerpt(item.body, query), terms)
   const details = node('div', 'details')

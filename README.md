@@ -1,22 +1,33 @@
 # PromptKit · 提示词工具箱
 
-在 Orca 右侧栏里搜索、整理和复制常用提示词。所有项目共用一个本地库。复制后由你选择粘贴到哪个对话。
+在 Orca 右侧栏里搜索、整理和复制常用提示词。把常用标签和置顶提示词拖到顺手的位置，复制后它们依然留在原位。所有项目共用一个本地库。
+
+![拖动置顶提示词排序，在标签面板中搜索和整理标签](assets/cover.png)
 
 **11 条精选提示词可直接复制，也能一键导入个人库。** 内容整理自数字生命卡兹克（@Khazix0918）在 X 的两篇分享，包含 10 条 Agent 工作方法和「100 倍性能挑战」。
-
-![从精选列表一键导入，再用「卡兹克提示词」标签查看个人库中的条目](assets/cover.png)
 
 ## 安装
 
 需要 Orca 桌面版 1.4.291 或以上。在 **Settings → Plugins** 搜索 **PromptKit**，确认发布者为 `fawaikuangtuzhangfei`，或打开 [Orca 社区插件页](https://orca.dev/plugins/fawaikuangtuzhangfei/orca-workbench-prompts)。也可以通过命令行安装。
 
 ```sh
-orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.3.0 --json
+orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.4.0 --json
 ```
 
 命令行会显示本次安装的权限和确认命令。确认执行方式为 `sandboxed-ui`、权限仅为 `storage:own`，再执行 Orca 返回的确认命令。安装后在右侧栏点书本图标打开 PromptKit。已有用户直接更新即可，插件标识保持不变。
 
+## 让常用内容留在手边
+
+- **找标签**　点「更多」查看全部标签，输入名字就能查找。选中的标签会显示在顶栏。点「全部」恢复原来的排列，提示词搜索词会保留。
+- **排标签**　点「更多」或标签栏右侧的排序图标，拖动左侧手柄，或点右侧箭头把标签移到最前。新标签排在末尾。
+- **排置顶提示词**　置顶多条后，把鼠标移到标题左侧，拖动手柄即可调整位置。新置顶的提示词排在置顶区末尾。取消置顶后，这条提示词会按最近复制顺序回到普通列表。
+- **用键盘排序**　按 Tab 聚焦手柄，按 ↑ ↓ 移动一位，Home / End 移到首尾。Esc 取消正在进行的拖动。
+
+所有筛选共用一套置顶顺序。假设置顶项依次是 A、B、C，筛选后只看到 A 和 C。把 C 拖到 A 前面，清除筛选后就会看到 C、B、A，B 仍在原来的位置。
+
 ## 精选提示词
+
+![从精选列表一键导入，再用「卡兹克提示词」标签查看个人库中的条目](assets/curated.png)
 
 首次使用，点首页的「全部 11 条」。已有个人提示词时，点顶栏的「精选」。
 
@@ -52,12 +63,13 @@ orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.3.0 --json
 | 保存 | Ctrl+Enter 或 ⌘+Enter。在填空页用相同快捷键复制结果 |
 | 备份 | 右上角 ··· → 导出 JSON 备份。换设备或卸载前请先备份 |
 
-复制不会打乱当前列表。下次搜索或重新加载时，置顶项排在前面，同组按最近复制顺序排列。若系统拒绝复制，面板会选中正文，此时按 Ctrl+C 或 ⌘+C。
+复制不会打乱当前列表。下次搜索或重新加载时，置顶项保持自定顺序，普通项按最近复制排序。若系统拒绝复制，面板会选中正文，此时按 Ctrl+C 或 ⌘+C。
 
 ## 本地数据
 
 - 沙箱面板只使用自己的 JSON 存储。不访问项目、终端或聊天记录，不联网，不读取剪贴板，不自动粘贴或发送。备份和提示词为明文，请勿存放密钥。
 - 在「导入提示词」中选择 UTF-8 JSON 文件或粘贴内容，检查新增数量后确认。首次恢复保留顺序和置顶。合并时标题与正文都相同的条目会跳过，同名但不同内容的条目会保留。
+- 标签和置顶项的排列会自动保存在本机。JSON 备份保留正文、标签和置顶状态，不包含这两套本机排序偏好。
 - 当前库容量为 1 MiB，按紧凑 JSON 的 UTF-8 字节数计算。多个窗口可以共享更新，请避免在两个窗口同时保存同一条。
 - 可以把下面的内容保存为 JSON 文件试用。每个 id 为唯一正整数，nextId 大于最大的 id。也兼容缺少 version 和 tags 的旧格式。
 
@@ -78,6 +90,8 @@ orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.3.0 --json
 ```
 
 ## English
+
+Use **更多** to find a tag or bring it to the front. Drag the handles to arrange tags and pinned prompts, or focus a handle and use the arrow keys. When filtering, only the visible pins change places. Other prompts follow copy recency. Both custom orders stay on this device and are excluded from JSON backups.
 
 A local, Chinese-language prompt library for Orca Desktop. Browse 11 prompts based on two posts by [@Khazix0918](https://x.com/Khazix0918), including one short quotation and ten adaptations. Copy one, customize a draft or choose **全部导入** to add the collection to your library. Exact title and body matches get the missing source tag. Personal edits stay intact. Each user chooses whether to import.
 

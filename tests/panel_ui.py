@@ -27,7 +27,7 @@ window.orca = {
   storage: {
     async get(key) { return JSON.parse(sessionStorage.getItem(key)) },
     async set(key, value) {
-      if (host.denyWrite) throw Error('Storage full')
+      if (host.denyWrite || key === host.denyKey) throw Error('Storage full')
       sessionStorage.setItem(key, JSON.stringify(value))
       if (key === 'library') host.saves++
       changed(key)
@@ -117,6 +117,49 @@ def assert_fits(page):
             box["x"] >= -1
             and box["x"] + box["width"] <= page.viewport_size["width"] + 1
         ), button.evaluate("button => button.outerHTML")
+
+
+def assert_tag_bar_fits(page):
+    expect(page.locator("#tag-bar")).to_be_visible()
+    page.wait_for_function(
+        """() => {
+          const bar = document.querySelector('#tag-bar')
+          const bounds = bar.getBoundingClientRect()
+          const buttons = [...bar.querySelectorAll('button')]
+            .map(button => button.getBoundingClientRect())
+            .filter(box => box.width && box.height)
+          return buttons.length > 0 && bar.scrollWidth <= bar.clientWidth + 1
+            && buttons.every(box => box.left >= bounds.left - 1
+              && box.right <= bounds.right + 1
+              && box.top >= bounds.top - 1 && box.bottom <= bounds.bottom + 1)
+        }""",
+        timeout=3000,
+    )
+    expect(page.locator("#tags-list button").first).to_have_text("全部")
+    assert_fits(page)
+
+
+def assert_rows(page, ids):
+    rows = page.locator(ROWS)
+    expect(rows).to_have_count(len(ids))
+    for row, item_id in enumerate(ids):
+        expect(rows.nth(row)).to_have_attribute("data-id", str(item_id))
+
+
+def prompt_row(page, item_id):
+    return page.locator(f'{ROWS}[data-id="{item_id}"]')
+
+
+def drag_before(page, handle, target):
+    handle.scroll_into_view_if_needed()
+    target.scroll_into_view_if_needed()
+    start = handle.bounding_box()
+    end = target.bounding_box()
+    assert start and end
+    page.mouse.move(start["x"] + start["width"] / 2, start["y"] + start["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(end["x"] + end["width"] / 2, end["y"] + end["height"] / 4, steps=12)
+    page.mouse.up()
 
 
 def keyboard_and_templates(page):
@@ -210,6 +253,7 @@ def editing_and_recovery(page):
 
 
 def first_use(page):
+    expect(page.locator("#tag-bar")).to_be_hidden()
     first = page.get_by_role("button", name="第一性原理找根因", exact=True)
     direct = page.locator("#list .sample-copy").first
     direct.click()
@@ -261,6 +305,13 @@ def curated_import(page):
     expect(page.locator("#notice")).to_contain_text("新增 11 条")
     assert page.evaluate("fixture.saves") == 1
     assert page.evaluate("fixture.copies") == []
+    for width in (240, 280, 349, 420):
+        page.set_viewport_size({"width": width, "height": 460})
+        assert_tag_bar_fits(page)
+        expect(page.locator("#manage-tags")).to_be_in_viewport(ratio=0.99)
+        expect(page.locator("#tags-list [aria-pressed=true]")).to_be_in_viewport(
+            ratio=0.99
+        )
     tool(page, "#export")
     backup = page.evaluate("fixture.backup")
     entries = backup["items"]
@@ -332,10 +383,10 @@ def partial_import_and_retry(page):
     assert saved[1] == data["items"][1]
     assert page.evaluate("fixture.saves") == 2
 
-    # A copy changes tag order on the next search. Keep the filter visible
-    # after the source tag moves from the far right to the start of the bar.
+    # Copying and searching preserve the imported source filter and tag order.
     page.locator("#featured").click()
     page.locator("#import-curated").click()
+    tag_order = page.evaluate("sessionStorage.tagOrder")
     page.locator(ROWS).nth(1).locator('[data-action="copy"]').click()
     page.wait_for_function("fixture.saves === 3")
     page.locator("#search").fill("Git")
@@ -345,6 +396,7 @@ def partial_import_and_retry(page):
     page.keyboard.press("Escape")
     expect(active).to_have_text("全部")
     expect(active).to_be_in_viewport(ratio=0.95)
+    assert page.evaluate("sessionStorage.tagOrder") == tag_order
 
 
 def independent_libraries(page):
@@ -605,6 +657,7 @@ def long_list(page):
     for item in data["items"]:
         del item["tags"]
     seed(page, data, via_file=True)
+    expect(page.locator("#tag-bar")).to_be_hidden()
     last = page.locator(ROWS).last.locator('[data-action="copy"]')
     last.scroll_into_view_if_needed()
     scroller = page.locator("#list")
@@ -627,7 +680,244 @@ def long_list(page):
     assert_fits(page)
     page.locator('[data-action="pin"]').click()
     page.locator("#search").press("Escape")
-    expect(page.locator(ROWS).first).to_contain_text("常用任务 59")
+    expect(page.locator(ROWS).first).to_contain_text("常用任务 0")
+    expect(page.locator(ROWS).nth(1)).to_contain_text("常用任务 59")
+
+
+def tag_ordering(page):
+    page.set_viewport_size({"width": 420, "height": 540})
+    seed(page, library(("查询调用链", "示例内容", ["开发", "源码", "审查"])))
+    bar = page.locator("#tags-list button")
+    opener = page.locator("#manage-tags")
+    picker = page.locator("#tag-picker")
+    tags = page.locator("#tag-options .tag-select")
+    tag_search = page.locator("#tag-search")
+    search = page.locator("#search")
+    expect(bar).to_have_text(["全部", "开发", "源码", "审查"])
+    tool(page, "#export")
+    backup = page.evaluate("fixture.backup")
+    opener.click()
+    expect(tag_search).to_be_focused()
+    expect(tags).to_have_text(["开发", "源码", "审查"])
+
+    options = page.locator("#tag-options .tag-option")
+    review = options.filter(has=page.get_by_role("button", name="审查", exact=True))
+    handle = review.locator(".grip")
+    drag_before(page, handle, options.first)
+    expect(tags).to_have_text(["审查", "开发", "源码"])
+    handle.press("ArrowDown")
+    expect(tags).to_have_text(["开发", "审查", "源码"])
+    expect(handle).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(picker).to_be_hidden()
+    expect(opener).to_be_focused()
+    expect(bar).to_have_text(["全部", "开发", "审查", "源码"])
+
+    tool(page, "#export")
+    assert page.evaluate("fixture.backup") == backup
+    assert page.evaluate("fixture.copies") == []
+    assert page.evaluate("fixture.saves") == 1
+    page.reload()
+    expect(bar).to_have_text(["全部", "开发", "审查", "源码"])
+    search.fill("调用链")
+    opener.click()
+    tag_search.fill("源")
+    tag_search.dispatch_event(
+        "keydown", {"key": "Escape", "isComposing": True, "bubbles": True}
+    )
+    expect(picker).to_be_visible()
+    expect(tags).to_have_text(["源码"])
+    page.keyboard.press("Escape")
+    expect(picker).to_be_hidden()
+    expect(search).to_have_value("调用链")
+    expect(opener).to_be_focused()
+
+    # A preference-only failure leaves the library editable and exportable.
+    page.evaluate("fixture.denyKey = 'tagOrder'")
+    opener.click()
+    tag_search.fill("源码")
+    options.locator(".tag-first").click()
+    page.keyboard.press("Escape")
+    expect(page.locator("#notice.error")).to_be_visible()
+    expect(search).to_have_value("调用链")
+    tool(page, "#export")
+    assert page.evaluate("fixture.backup") == backup
+    page.reload()
+    expect(bar).to_have_text(["全部", "开发", "审查", "源码"])
+    previous_order = page.evaluate("JSON.parse(sessionStorage.tagOrder)")
+    opener.click()
+    tag_search.fill("源码")
+    options.locator(".tag-first").click()
+    page.keyboard.press("Escape")
+    expect(bar).to_have_text(["全部", "源码", "开发", "审查"])
+    page.wait_for_function(
+        "previous => sessionStorage.tagOrder !== JSON.stringify(previous)",
+        arg=previous_order,
+    )
+    search.fill("调用链")
+    page.evaluate("value => orca.storage.set('tagOrder', value)", previous_order)
+    expect(bar).to_have_text(["全部", "开发", "审查", "源码"])
+    expect(search).to_have_value("调用链")
+
+
+def overflowing_tags(page):
+    tags = [f"标签{i:02}" for i in range(32)]
+    long_tag = "这个很长的标签用于验证窄窗口里的可访问名称与选中状态" * 3
+    seed(
+        page,
+        library(
+            ("任务一", "示例一", tags),
+            ("任务二", "示例二", [long_tag]),
+        ),
+    )
+    opener = page.locator("#manage-tags")
+    bar = page.locator("#tags-list")
+    prefix = bar.locator("button")
+    page.locator("#search").fill("任务")
+    for color in ("light", "dark"):
+        page.emulate_media(color_scheme=color)
+        page.evaluate("(color) => document.documentElement.className = color", color)
+        for width in (240, 280, 349, 420):
+            page.set_viewport_size({"width": width, "height": 540})
+            assert_tag_bar_fits(page)
+            expect(opener).to_be_in_viewport(ratio=0.99)
+            expect(opener).to_contain_text(str(len(tags) + 2 - prefix.count()))
+    wide_prefix = prefix.all_text_contents()
+    assert long_tag not in wide_prefix
+    opener.click()
+    assert_fits(page)
+    expect(page.locator("#tag-options .tag-select")).to_have_text([*tags, long_tag])
+    page.locator("#tag-search").fill("很长的标签")
+    page.locator("#tag-options").get_by_role(
+        "button", name=long_tag, exact=True
+    ).click()
+    expect(page.locator("#tag-picker")).to_be_hidden()
+    expect(page.locator("#search")).to_have_value("任务")
+    active = bar.get_by_role("button", name=long_tag, exact=True, pressed=True)
+    expect(active).to_be_in_viewport(ratio=0.99)
+    assert_rows(page, [2])
+    for width in (240, 280, 349, 420):
+        page.set_viewport_size({"width": width, "height": 540})
+        assert_tag_bar_fits(page)
+        expect(active).to_be_in_viewport(ratio=0.99)
+    bar.get_by_role("button", name="全部", exact=True).click()
+    expect(prefix).to_have_text(wide_prefix)
+    expect(page.locator("#search")).to_have_value("任务")
+    assert_rows(page, [1, 2])
+
+
+def pinned_ordering(page):
+    data = library(
+        ("回归 A", "示例 A", ["当前组"]),
+        ("回归 B", "示例 B", ["隐藏组"]),
+        ("回归 C", "示例 C", ["当前组"]),
+        ("回归 X", "示例 X", ["当前组"]),
+        ("回归 Y", "示例 Y", ["隐藏组"]),
+    )
+    for item in data["items"][:3]:
+        item["pinned"] = True
+    seed(page, data)
+    search = page.locator("#search")
+    bar = page.locator("#tags-list")
+    move = '[data-action="move"]'
+    assert_rows(page, [1, 2, 3, 4, 5])
+    expect(prompt_row(page, 4).locator(move)).to_have_count(0)
+    tool(page, "#export")
+    backup = page.evaluate("fixture.backup")
+    before = page.evaluate("sessionStorage.library")
+
+    # Arrow keys during a pointer drag cannot commit a move. Releasing on
+    # the same row after Escape must not open its preview.
+    source = prompt_row(page, 1).locator(move).bounding_box()
+    assert source
+    page.mouse.move(source["x"] + 5, source["y"] + 10)
+    page.mouse.down()
+    page.mouse.move(source["x"] + 64, source["y"] + 10)
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Escape")
+    page.mouse.up()
+    expect(page.locator("#secondary")).to_be_hidden()
+    assert_rows(page, [1, 2, 3, 4, 5])
+
+    bar.get_by_role("button", name="当前组", exact=True).click()
+    assert_rows(page, [1, 3, 4])
+    drag_before(page, prompt_row(page, 3).locator(move), prompt_row(page, 1))
+    assert_rows(page, [3, 1, 4])
+    drag_before(page, prompt_row(page, 3).locator(move), prompt_row(page, 4))
+    assert_rows(page, [3, 1, 4])
+    bar.get_by_role("button", name="全部", exact=True).click()
+    assert_rows(page, [3, 2, 1, 4, 5])
+    tool(page, "#export")
+    assert page.evaluate("fixture.backup") == backup
+    assert page.evaluate("sessionStorage.library") == before
+    assert page.evaluate("fixture.copies") == []
+
+    prompt_row(page, 2).locator('[data-action="edit"]').click()
+    page.locator("#remove").click()
+    assert_rows(page, [3, 1, 4, 5])
+    page.locator("#undo").click()
+    assert_rows(page, [3, 2, 1, 4, 5])
+
+    search.fill("回归")
+    search.press("ArrowDown")
+    search.press("Enter")
+    assert page.evaluate("fixture.copies") == [data["items"][1]["body"]]
+    expect(search).to_be_focused()
+    page.wait_for_function("JSON.parse(sessionStorage.library).data.items[0].id === 2")
+    search.fill("回归 ")
+    assert_rows(page, [3, 2, 1, 4, 5])
+    prompt_row(page, 5).locator('[data-action="copy"]').click()
+    assert_rows(page, [3, 2, 1, 4, 5])
+    page.wait_for_function("JSON.parse(sessionStorage.library).data.items[0].id === 5")
+    search.fill("回归")
+    assert_rows(page, [3, 2, 1, 5, 4])
+
+    page.locator("#compact").click()
+    handle = prompt_row(page, 1).locator(move)
+    handle.press("Home")
+    assert_rows(page, [1, 3, 2, 5, 4])
+    expect(handle).to_be_focused()
+    page.reload()
+    assert_rows(page, [1, 3, 2, 5, 4])
+    expect(page.locator("#compact")).to_have_attribute("aria-pressed", "true")
+
+    prompt_row(page, 2).locator('[data-action="pin"]').click()
+    assert_rows(page, [1, 3, 5, 2, 4])
+    prompt_row(page, 4).locator('[data-action="pin"]').click()
+    assert_rows(page, [1, 3, 4, 5, 2])
+
+
+def remote_pin_restore(page):
+    data = library(("A", "one", ["A"]), ("B", "two", ["B"]), ("C", "three", ["C"]))
+    data["items"][2]["pinned"] = True
+    seed(page, data)
+    assert_rows(page, [1, 3, 2])
+
+    # A second panel restores a pinned entry. The order notification can be
+    # processed before the library read triggered by the first notification.
+    page.evaluate(
+        """async () => {
+          const snapshot = JSON.parse(sessionStorage.library)
+          snapshot.revision = '9-9-9-9'
+          snapshot.data.items[1].pinned = true
+          await orca.storage.set('library', snapshot)
+          await orca.storage.set('pinnedOrder', [3, 2, 1])
+        }"""
+    )
+    assert_rows(page, [3, 2, 1])
+    assert page.evaluate("JSON.parse(sessionStorage.pinnedOrder)") == [3, 2, 1]
+
+    # An order write failure must not remove the user's only undo action.
+    page.evaluate("fixture.denyKey = 'pinnedOrder'")
+    prompt_row(page, 2).locator('[data-action="edit"]').click()
+    page.locator("#remove").click()
+    assert_rows(page, [3, 1])
+    expect(page.locator("#notice")).to_contain_text("无法保存排序")
+    page.evaluate("fixture.denyKey = null")
+    page.locator("#undo").click()
+    assert_rows(page, [3, 2, 1])
+    page.reload()
+    assert_rows(page, [3, 2, 1])
 
 
 def screenshots(page, folder):
@@ -705,6 +995,10 @@ def run(folder):
             edit_imported_body,
             concurrent_edit,
             long_list,
+            tag_ordering,
+            overflowing_tags,
+            pinned_ordering,
+            remote_pin_restore,
             screenshots,
         ]:
             if check is screenshots and folder is None:
