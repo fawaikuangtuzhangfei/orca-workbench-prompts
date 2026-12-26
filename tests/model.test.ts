@@ -1,9 +1,10 @@
 import { assert, test } from 'orca/testing'
 import {
   deletePrompt, emptyLibrary, excerpt, fields, fill, filterItems, mergeCurated, mergeLibrary,
-  parseImport, recordCopy, restorePrompt, savePrompt, togglePin, validateLibrary
+  parseImport, rankMatches, recordCopy, restorePrompt, savePrompt, togglePin, validateLibrary
 } from '../panel/model.js'
 import { curatedTag, examples } from '../panel/examples.js'
+import { orderPinned } from '../panel/order.js'
 
 const body = '  # Review\r\n\r\n    - {{模块}}\n\n  '
 const prompt = { id: 2, title: '代码检查', body, pinned: true }
@@ -165,6 +166,59 @@ test('pinned groups retain recency and search combines words across title, tags 
   assert.equal(filterItems(lib, '模块 missing').length, 0)
   assert.equal(filterItems(lib, '', 'missing').length, 0)
   assert.equal(lib.items[0].id, 60)
+})
+
+test('a curated title outranks even a recently copied or pinned body match', () => {
+  const { library } = mergeCurated(emptyLibrary(), examples, curatedTag)
+  const challenge = library.items.find(item => item.title === '100 倍性能挑战')!
+  const rootCause = library.items.find(item => item.title === '第一性原理找根因')!
+  const copied = recordCopy(library, challenge.id)
+  const query = '第一性原理'
+  for (const state of [copied, togglePin(copied, challenge.id)]) {
+    const matches = filterItems(state, query)
+    assert.equal(matches[0].id, challenge.id)
+    assert.equal(rankMatches(matches, query)[0].id, rootCause.id)
+    assert.equal(matches[0].id, challenge.id)
+  }
+})
+
+test('rank uses the best tier covering every word and retains pinned order and copy recency within ties', () => {
+  const drafts = [
+    { title: '部署', tags: ['API'], body: '检查' },
+    { title: '检查', tags: ['API'], body: '正文' },
+    { title: 'API 入门 检查', tags: [], body: '正文' },
+    { title: 'API 检查方法', tags: [], body: '正文' },
+    { title: 'API 检查', tags: [], body: '正文' },
+    { title: '前缀 检查 API', tags: [], body: '正文' },
+    { title: 'API', tags: [], body: '正文' },
+    { title: '复查 API 并检查', tags: [], body: '正文' },
+    { title: '检查 API 结果', tags: [], body: '正文' }
+  ]
+  let library = drafts.reduce(savePrompt, emptyLibrary())
+  library = togglePin(togglePin(library, 3), 6)
+  library = recordCopy(library, 9)
+  const query = '　aPi 检查\t'
+  const matches = orderPinned(filterItems(library, query), [6, 3])
+  const before = structuredClone(matches)
+  assert.deepEqual(rankMatches(matches, query).map(item => item.id), [5, 4, 6, 3, 9, 8, 2, 1])
+  assert.deepEqual(matches, before)
+
+  const tagOnly = filterItems(library, '', 'api')
+  assert.deepEqual(tagOnly.map(item => item.id), [1, 2])
+  for (const blank of ['', ' \t　\n']) {
+    assert.equal(rankMatches(matches, blank), matches)
+    assert.equal(rankMatches(tagOnly, blank), tagOnly)
+  }
+})
+
+test('Unicode search ranks title, tag and body without changing whitespace matching', () => {
+  const library = [
+    { title: '手记', tags: [], body: '😀 CAFÉ' },
+    { title: '选题', tags: ['😀', 'café'], body: '正文' },
+    { title: 'CAFÉ 😀', tags: [], body: '正文' }
+  ].reduce(savePrompt, emptyLibrary())
+  const query = '😀　café'
+  assert.deepEqual(rankMatches(filterItems(library, query), query).map(item => item.id), [3, 2, 1])
 })
 
 test('preview centers on the matching passage and collapses whitespace only in the excerpt', () => {

@@ -21,6 +21,6 @@ export function copyPlain(text) {
   } finally {
     document.removeEventListener('copy', write, true)
     source.remove()
-    origin?.focus({ preventScroll: true })
+    if (origin instanceof HTMLElement) origin.focus({ preventScroll: true })
   }
 }

@@ -266,11 +266,12 @@ def first_use(page):
     expect(page.locator("#fill")).to_be_hidden()
     expect(page.locator("#copy-preview")).to_be_enabled()
     expect(page.locator("#credit")).to_contain_text("原文")
+    expect(page.locator("#prompt-tools")).to_be_hidden()
     assert_fits(page)
     assert page.evaluate("sessionStorage.length") == 0
     page.locator("#edit-preview").click()
     expect(page.locator("#body")).to_have_value(body)
-    expect(page.locator("#tags")).to_have_value(f"{SOURCE_TAG}，排查")
+    expect(page.locator("#selected-tags button")).to_have_text([SOURCE_TAG, "排查"])
     assert page.evaluate("sessionStorage.length") == 0
     page.locator("#save").click()
     expect(page.locator(ROWS)).to_have_count(1)
@@ -806,6 +807,117 @@ def overflowing_tags(page):
     assert_rows(page, [1, 2])
 
 
+def ranked_search(page):
+    data = library(
+        ("100 倍性能挑战", "从第一性原理出发。", ["性能"]),
+        ("追踪调用链", "检查模块。", ["第一性原理", "排查"]),
+        ("第一性原理找根因", "先读日志。", ["排查"]),
+        ("用第一性原理做评审", "检查变更。", ["评审"]),
+        ("第一性原理", "从已知事实出发。", ["思考"]),
+    )
+    data["items"][1]["pinned"] = True
+    seed(page, data)
+    move = '[data-action="move"]'
+    search = page.locator("#search")
+    expect(page.locator(move)).to_have_count(2)
+    before = page.evaluate("sessionStorage.library")
+    search.fill("第一性原理")
+    assert_rows(page, [5, 3, 4, 2, 1])
+    expect(page.locator(move)).to_have_count(0)
+    expect(page.locator(".row.selected")).to_have_attribute("data-id", "5")
+    assert page.evaluate("sessionStorage.library") == before
+    search.dispatch_event("keydown", {"key": "Enter", "isComposing": True})
+    assert page.evaluate("fixture.copies") == []
+    search.press("Enter")
+    assert page.evaluate("fixture.copies") == ["从已知事实出发。"]
+    page.wait_for_function("JSON.parse(sessionStorage.library).data.items[0].id === 5")
+    search.fill("第一性原理 排查")
+    assert_rows(page, [2, 3])
+    page.locator("#clear").click()
+    assert_rows(page, [1, 2, 5, 3, 4])
+    expect(page.locator(move)).to_have_count(2)
+
+
+def duplicate_prompt(page):
+    body = "  分析 {{模块}}。\r\n保留模板与空白。  "
+    tags = ["评审", "Java", "a,b"]
+    data = library(("我的模板", body, tags), ("我的模板（副本）", "旧副本", []))
+    seed(page, data)
+    before = page.evaluate("sessionStorage.library")
+    source = prompt_row(page, 1).locator(".row-title")
+    tools = page.locator("#prompt-tools")
+    duplicate = page.locator("#duplicate")
+    source.click()
+    tools.click()
+    expect(duplicate).to_be_focused()
+    assert_fits(page)
+    page.keyboard.press("Escape")
+    expect(tools).to_be_focused()
+    expect(duplicate).to_be_hidden()
+    tools.press("Enter")
+    duplicate.press("Shift+Tab")
+    tools.press("Shift+Tab")
+    expect(page.locator("#edit-preview")).to_be_focused()
+    expect(duplicate).to_be_hidden()
+    tools.press("Enter")
+    # Holding Enter must not carry through to implicit save or the copy button.
+    for _ in range(3):
+        page.keyboard.down("Enter")
+    page.keyboard.up("Enter")
+    title = page.locator("#title")
+    expect(title).to_be_focused()
+    assert page.evaluate("sessionStorage.library") == before
+    assert page.evaluate("fixture.copies") == []
+    expect(title).to_have_value("我的模板（副本 2）")
+    expect(page.locator("#body")).to_have_value(body.replace("\r\n", "\n"))
+    expect(page.locator("#selected-tags button")).to_have_text(tags)
+    expect(page.locator("#remove")).to_be_hidden()
+    page.locator("#cancel").click()
+    expect(page.locator("#library")).to_be_visible()
+    expect(source).to_be_focused()
+    assert page.evaluate("sessionStorage.library") == before
+
+    # Cancel from a non-first item. Enter must reopen that prompt, not copy row one.
+    second = prompt_row(page, 2).locator(".row-title")
+    second.click()
+    tools.click()
+    duplicate.click()
+    page.keyboard.press("Escape")
+    expect(second).to_be_focused()
+    expect(page.locator(".row.selected")).to_have_attribute("data-id", "2")
+    page.keyboard.press("Enter")
+    expect(page.locator("#preview")).to_have_text("旧副本")
+    page.keyboard.press("Escape")
+    assert page.evaluate("fixture.copies") == []
+    assert page.evaluate("sessionStorage.library") == before
+
+    source.click()
+    tools.click()
+    duplicate.click()
+    title.fill("Java 版")
+    page.locator("#cancel").click()
+    page.locator("#keep").click()
+    page.evaluate("fixture.denyWrite = true")
+    page.locator("#save").click()
+    expect(page.locator("#notice")).to_be_visible()
+    expect(title).to_have_value("Java 版")
+    assert page.evaluate("sessionStorage.library") == before
+    page.evaluate("fixture.denyWrite = false")
+    page.locator("#save").click()
+    assert_rows(page, [1, 2, 3])
+    tool(page, "#export")
+    saved = page.evaluate("fixture.backup.items")
+    assert saved[:2] == data["items"]
+    assert saved[2] == {
+        "id": 3,
+        "title": "Java 版",
+        "body": body,
+        "tags": tags,
+        "pinned": False,
+    }
+    assert page.evaluate("fixture.copies") == []
+
+
 def pinned_ordering(page):
     data = library(
         ("回归 A", "示例 A", ["当前组"]),
@@ -873,6 +985,9 @@ def pinned_ordering(page):
     assert_rows(page, [3, 2, 1, 5, 4])
 
     page.locator("#compact").click()
+    expect(page.locator(move)).to_have_count(0)
+    search.fill("  ")
+    expect(page.locator(move)).to_have_count(3)
     handle = prompt_row(page, 1).locator(move)
     handle.press("Home")
     assert_rows(page, [1, 3, 2, 5, 4])
@@ -997,6 +1112,8 @@ def run(folder):
             long_list,
             tag_ordering,
             overflowing_tags,
+            ranked_search,
+            duplicate_prompt,
             pinned_ordering,
             remote_pin_restore,
             screenshots,

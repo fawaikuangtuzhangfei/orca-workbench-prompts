@@ -120,6 +120,25 @@ def exercise(page):
     expect(page.locator(ROWS).first).to_have_attribute("data-id", item_id)
     expect(page.locator(ROWS).nth(1)).to_contain_text(title)
 
+    search.fill("第一性原理")
+    expect(page.locator(ROWS).first.locator(".row-title")).to_have_text(
+        "第一性原理找根因"
+    )
+    expect(page.locator('[data-action="move"]')).to_have_count(0)
+    search.fill(title)
+    row.locator(".row-title").click()
+    page.locator("#prompt-tools").click()
+    page.keyboard.press("Enter")
+    expect(page.locator("#title")).to_be_focused()
+    page.locator("#tags").fill("性能")
+    page.keyboard.press("Enter")
+    expect(page.locator("#selected-tags button")).to_have_text(["性能"])
+    page.keyboard.press(SHORTCUT)
+    expect(page.locator(ROWS)).to_have_count(2)
+    expect(page.locator(ROWS).last).to_contain_text(title + "（副本）")
+    # After the reload, neither saving a copy nor picking a tag touches the clipboard.
+    assert page.evaluate("fixture.trustedCopies") == 0
+
 
 def main():
     with sync_playwright() as playwright:

@@ -55,7 +55,7 @@ export function orderPreference(storage, key, reconcile, onChange, onError) {
       current = next
       onChange()
     }
-    return saved ?? []
+    return Array.isArray(saved) ? saved : []
   }
 
   /** @param {T[]} next */

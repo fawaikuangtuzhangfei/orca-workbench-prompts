@@ -1,18 +1,18 @@
 import { emptyLibrary, savePrompt, togglePin, recordCopy, deletePrompt, restorePrompt,
-  filterItems, fields, fill, curatedContent, mergeCurated, mergeLibrary, parseImport } from './model.js'
+  filterItems, rankMatches, fields, fill, curatedContent, mergeCurated, mergeLibrary, parseImport } from './model.js'
 import { createStore, MAX_LIBRARY_BYTES } from './storage.js'
 import { moveVisible, orderPinned, reconcilePins, reconcileTags, restoreSlot } from './order.js'
 import { orderPreference } from './preference.js'
 import { enableReorder } from './reorder.js'
 import { createTagPicker } from './tag-picker.js'
+import { createEditorTags } from './editor-tags.js'
 import { icon } from './icons.js'
 import { copyPlain } from './clipboard.js'
-import { node, button, promptRow, emptyState, sampleRow } from './views.js'
+import { byId as $, node, button, promptRow, emptyState, sampleRow } from './views.js'
 import { curatedTag, examples } from './examples.js'
 
-const $ = id => document.getElementById(id)
 const show = (id, visible) => { $(id).hidden = !visible }
-for (const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.dataset.icon))
+for (const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.getAttribute('data-icon')))
 const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'
 $('copy-keys').textContent = mod + 'C'
 document.querySelector('.save-keys').textContent = mod + 'Enter'
@@ -89,9 +89,10 @@ function renderTags() {
 const tagOrder = orderPreference(window.orca.storage, 'tagOrder', reconcileTags, renderTags, orderError)
 const pinOrder = orderPreference(window.orca.storage, 'pinnedOrder', reconcilePins, () => {
   if (view !== 'list') return
-  const row = document.activeElement.closest('.row')
-  const id = row ? Number(row.dataset.id) : visible[selected]?.id
-  renderList(id, document.activeElement.dataset.action || null, true)
+  const active = document.activeElement
+  const row = active?.closest('.row')
+  const id = row ? Number(row.getAttribute('data-id')) : visible[selected]?.id
+  renderList(id, active?.getAttribute('data-action') || null, true)
 }, orderError)
 function syncOrders() {
   tagOrder.sync(allTags())
@@ -106,15 +107,10 @@ const picker = createTagPicker(tag => {
   renderTags()
 })
 function focusActiveTag() {
-  $('tags-list').querySelector('[aria-pressed=true]')?.focus({ preventScroll: true })
+  const active = $('tags-list').querySelector('[aria-pressed=true]')
+  if (active instanceof HTMLButtonElement) active.focus({ preventScroll: true })
 }
-$('suggestions').addEventListener('wheel', event => {
-  const bar = event.currentTarget
-  if (event.deltaX || event.ctrlKey || bar.scrollWidth <= bar.clientWidth) return
-  const previous = bar.scrollLeft
-  bar.scrollLeft += event.deltaY * (event.deltaMode === 1 ? 18 : 1)
-  if (bar.scrollLeft !== previous) event.preventDefault()
-}, { passive: false })
+const editorTags = createEditorTags(() => tagOrder.value)
 
 const cancelPinDrag = enableReorder($('list'), '.row:has([data-action=move])', (from, to) => {
   const ids = visible.filter(item => item.pinned).map(item => item.id)
@@ -126,8 +122,9 @@ const cancelPinDrag = enableReorder($('list'), '.row:has([data-action=move])', (
 })
 // One listener for the list, including rows replaced while searching or pinning.
 $('list').onclick = event => {
+  if (!(event.target instanceof Element)) return
   const row = event.target.closest('.row')
-  if (!row) return
+  if (!(row instanceof HTMLElement)) return
   const target = event.target.closest('button')
   if (!target && (window.getSelection()?.toString() || event.target.closest('.details'))) return
   const action = target?.dataset.action || 'preview'
@@ -218,10 +215,11 @@ function browseSamples() {
 $('featured').onclick = $('browse').onclick = browseSamples
 $('sample-list').onkeydown = event => {
   if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return
+  if (!(event.target instanceof Element)) return
   const row = event.target.closest('.sample-row')
   if (!row || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
   event.preventDefault()
-  const list = event.currentTarget
+  const list = $('sample-list')
   const next = {
     ArrowDown: row.nextElementSibling,
     ArrowUp: row.previousElementSibling,
@@ -229,7 +227,8 @@ $('sample-list').onkeydown = event => {
     End: list.lastElementChild
   }
   const column = event.target.closest('.sample-copy') ? '.sample-copy' : '.sample'
-  next[event.key]?.querySelector(column).focus()
+  const target = next[event.key]?.querySelector(column)
+  if (target instanceof HTMLButtonElement) target.focus()
 }
 function welcome() {
   const box = node('div', 'welcome')
@@ -277,7 +276,8 @@ function renderList(focusId, action = 'copy', keepScroll = false) {
   show('filters', !!library.items.length)
   renderTags()
   const query = $('search').value
-  visible = orderPinned(filterItems(library, query, activeTag), pinOrder.value)
+  const ordered = orderPinned(filterItems(library, query, activeTag), pinOrder.value)
+  visible = rankMatches(ordered, query)
   show('clear', !!$('search').value)
   show('hint', !$('search').value)
   show('shortcuts', !!visible.length)
@@ -291,13 +291,17 @@ function renderList(focusId, action = 'copy', keepScroll = false) {
       $('search').focus()
     }, 'search'))
   } else {
-    const movable = !!visible[1]?.pinned
+    // A ranked result is not a projection of the manual pin order.
+    const movable = !query.trim() && !!visible[1]?.pinned
     list.replaceChildren(...visible.map(item => promptRow(item, query, compact, movable)))
   }
   list.scrollTop = keepScroll ? scroll : 0
   const idx = visible.findIndex(i => i.id === focusId)
   select(idx, idx >= 0 && !keepScroll)
-  if (idx >= 0 && action) list.children[idx].querySelector('[data-action=' + action + ']')?.focus({ preventScroll: true })
+  if (idx >= 0 && action) {
+    const target = list.children[idx].querySelector('[data-action=' + action + ']')
+    if (target instanceof HTMLElement) target.focus({ preventScroll: true })
+  }
 }
 const timers = new WeakMap()
 function copyItem(item, text, target, message = '已复制到剪贴板') {
@@ -339,6 +343,7 @@ function openView(next, heading) {
   show('remove', edit && !!editing?.id)
   show('reader', reading)
   show('edit-preview', reading)
+  show('prompt-tools', next === 'preview' && !!editing?.id)
   show('importer', importing)
   show('guide', next === 'guide')
   show('samples', next === 'samples')
@@ -355,10 +360,13 @@ function clearDraft() {
   $('fields').replaceChildren()
   $('preview').replaceChildren()
   $('editor').reset()
+  editorTags.reset()
   editing = originalDraft = null
 }
 function goHome(focusId) {
-  const lastId = editing?.id
+  // A copy has no id. Restore its source row on cancel, even after a list refresh.
+  const source = lastTrigger?.closest('.row')
+  const lastId = editing?.id ?? (source && Number(source.dataset.id))
   fileEpoch++
   sampleReturn = null
   openView('list')
@@ -374,7 +382,7 @@ function goHome(focusId) {
     const ref = lastTrigger || (returnTo?.id ? $(returnTo.id) : returnTo)
     const action = ref?.dataset.action
     const btn = lastId && action && $('list').querySelector('[data-id="' + lastId + '"] [data-action="' + action + '"]')
-    const sample = ref?.classList.contains('sample') && [...$('list').querySelectorAll('.sample')].find(el => el.title === ref.title)
+    const sample = ref?.classList.contains('sample') && [...$('list').querySelectorAll('.sample')].find(el => el.getAttribute('title') === ref.title)
     const target = btn || sample || (ref?.offsetWidth ? ref : library.items.length ? $('search') : $('new'))
     target.focus({ preventScroll: true })
     if (btn) btn.scrollIntoView({ block: 'nearest' })
@@ -382,10 +390,10 @@ function goHome(focusId) {
   lastTrigger = returnTo = null
 }
 function draft() {
-  return [$('title').value, $('body').value, $('tags').value]
+  return [$('title').value, $('body').value, JSON.stringify(editorTags.currentTags())]
 }
 function draftChanged() {
-  return draft().some((s, i) => s !== originalDraft[i])
+  return editorTags.pending() || draft().some((s, i) => s !== originalDraft[i])
 }
 function back() {
   if (pending.has('save')) return
@@ -410,23 +418,10 @@ function openEditor(item) {
   openView('edit', item?.id ? '编辑提示词' : '新建提示词')
   $('title').value = initial?.title ?? ''
   $('body').value = initial?.body ?? ''
-  $('tags').value = initial?.tags.join('，') ?? ''
+  editorTags.reset(initial?.tags)
   originalDraft = draft()
-  $('suggestions').replaceChildren(...allTags().map(tag => {
-    const btn = button('添加标签 ' + tag, null, null, tag)
-    btn.onclick = () => {
-      const tags = currentTags()
-      if (!tags.some(t => t.toLowerCase() === tag.toLowerCase())) tags.push(tag)
-      $('tags').value = tags.join('，')
-      $('tags').focus()
-    }
-    return btn
-  }))
-  const focusTarget = item ? $('body') : $('title')
+  const focusTarget = item?.id || item?.source ? $('body') : $('title')
   focusTarget.focus()
-}
-function currentTags() {
-  return $('tags').value.split(/[,，]/).map(t => t.trim()).filter(Boolean)
 }
 $('insert-field').onclick = () => {
   const body = $('body')
@@ -438,6 +433,7 @@ $('insert-field').onclick = () => {
 }
 $('editor').onsubmit = e => {
   e.preventDefault()
+  if (!editorTags.validate()) return
   if (editing?.source && !draftChanged()) {
     const sample = editing
     let result
@@ -449,14 +445,13 @@ $('editor').onsubmit = e => {
       notice(result.unchanged ? '已在我的库中' : '已保存')
     })
   }
-  const [title, body, tagText] = draft()
+  const [title, body] = draft()
   const original = editing?.id ? editing : null
-  // Input controls normalize newlines and display tags as comma-separated text.
-  // Keep the imported values of any fields the user did not change.
+  // Input controls normalize newlines. Preserve untouched text even in a new copy.
   const content = {
-    title: original && title === originalDraft[0] ? original.title : title,
-    body: original && body === originalDraft[1] ? original.body : body,
-    tags: original && tagText === originalDraft[2] ? original.tags : currentTags()
+    title: editing && title === originalDraft[0] ? editing.title : title,
+    body: editing && body === originalDraft[1] ? editing.body : body,
+    tags: editorTags.currentTags()
   }
   let focus
   update('save', lib => {
@@ -533,28 +528,57 @@ $('edit-preview').onclick = () => openEditor(editing)
 $('fill').onclick = () => openReader(editing, true)
 $('copy-preview').onclick = () => copyItem(editing, $('preview').textContent, $('copy-preview'))
 
-function menu(open) {
-  show('menu', open)
-  $('tools').setAttribute('aria-expanded', String(open))
+$('duplicate').onclick = () => {
+  const { title, body, tags } = editing
+  const names = new Set(library.items.map(item => item.title))
+  let name = title + '（副本）'
+  for (let i = 2; names.has(name); i++) name = title + '（副本 ' + i + '）'
+  // Pass content only. The original id, pin and fill-in values belong to the source.
+  openEditor({ title: name, body, tags: [...tags] })
+  $('heading').textContent = '另存为新提示词'
+  $('title').select()
 }
-$('tools').onclick = () => {
-  menu($('menu').hidden)
-  if (!$('menu').hidden) $('browse').focus()
+
+function bindMenu(triggerId, menuId) {
+  const trigger = $(triggerId)
+  const menu = $(menuId)
+  const enabledButtons = () => [...menu.querySelectorAll('button')].filter(button => !button.disabled)
+  function toggle(open) {
+    menu.hidden = !open
+    trigger.setAttribute('aria-expanded', String(open))
+  }
+  trigger.onclick = () => {
+    toggle(menu.hidden)
+    if (!menu.hidden) enabledButtons()[0]?.focus()
+  }
+  menu.onkeydown = event => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    const actions = enabledButtons()
+    if (!actions.length) return
+    const index = actions.findIndex(button => button === document.activeElement)
+    const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: actions.length - 1 }
+    actions[(next[event.key] + actions.length) % actions.length].focus()
+  }
+  document.addEventListener('click', event => {
+    if (!menu.hidden && event.target instanceof Node && !trigger.contains(event.target)) toggle(false)
+  })
+  /** @param {FocusEvent} event */
+  function closeOnExit(event) {
+    const target = event.relatedTarget
+    if (!menu.hidden && target instanceof Node && !trigger.contains(target) && !menu.contains(target)) toggle(false)
+  }
+  trigger.addEventListener('focusout', closeOnExit)
+  menu.addEventListener('focusout', closeOnExit)
+  return () => {
+    if (menu.hidden) return false
+    toggle(false)
+    trigger.focus()
+    return true
+  }
 }
-$('menu').onkeydown = event => {
-  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
-  event.preventDefault()
-  const actions = [...$('menu').querySelectorAll('button:enabled')]
-  const index = actions.indexOf(document.activeElement)
-  const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: actions.length - 1 }
-  actions[(next[event.key] + actions.length) % actions.length].focus()
-}
-document.addEventListener('click', e => {
-  if (!e.target.closest('#tools')) menu(false)
-})
-$('menu').onfocusout = e => {
-  if (e.relatedTarget && !e.relatedTarget.closest('#tools, #menu')) menu(false)
-}
+const closeTools = bindMenu('tools', 'menu')
+const closePromptTools = bindMenu('prompt-tools', 'prompt-menu')
 $('help').onclick = () => openView('guide', '使用技巧')
 $('export').onclick = async () => {
   try {
@@ -637,14 +661,20 @@ $('clear').onclick = () => {
 }
 document.addEventListener('keydown', e => {
   if (e.isComposing || e.keyCode === 229 || document.querySelector('dialog[open]')) return
+  // Holding Enter across a view change must not submit a draft or click its next action.
+  if (e.repeat && e.key === 'Enter' && (e.target === $('title') || e.target instanceof HTMLButtonElement)) {
+    e.preventDefault()
+    return
+  }
   if (e.key === 'Escape') {
-    if (!$('menu').hidden) { menu(false); $('tools').focus() }
-    else if (view !== 'list') back()
-    else if ($('search').value || activeTag) {
-      resetFilters()
-      renderList()
-      $('search').focus()
-    } else return
+    if (!closeTools() && !closePromptTools()) {
+      if (view !== 'list') back()
+      else if ($('search').value || activeTag) {
+        resetFilters()
+        renderList()
+        $('search').focus()
+      } else return
+    }
     e.preventDefault()
     e.stopPropagation()
     return

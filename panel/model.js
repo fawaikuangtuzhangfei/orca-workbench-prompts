@@ -224,6 +224,40 @@ export function filterItems(lib, query = '', tag = '') {
   return pinned.concat(others)
 }
 
+/** Rank filtered items while keeping the input order within each tier.
+ * @param {Prompt[]} items @param {string} query
+ */
+export function rankMatches(items, query) {
+  const terms = words(query)
+  if (!terms.length) return items
+  const phrase = query.trim().toLowerCase()
+  const exact = []
+  const prefix = []
+  const titleHits = []
+  const tagHits = []
+  const bodyHits = []
+
+  for (const item of items) {
+    const title = item.title.trim().toLowerCase()
+    if (title === phrase) {
+      exact.push(item)
+    } else if (title.startsWith(phrase)) {
+      prefix.push(item)
+    } else if (terms.every(term => title.includes(term))) {
+      titleHits.push(item)
+    } else {
+      // Use the highest tier whose fields, taken together, cover every word.
+      const tags = item.tags.join('\n').toLowerCase()
+      if (terms.every(term => title.includes(term) || tags.includes(term))) {
+        tagHits.push(item)
+      } else {
+        bodyHits.push(item)
+      }
+    }
+  }
+  return exact.concat(prefix, titleHits, tagHits, bodyHits)
+}
+
 /** @param {string} body @param {string} [query] */
 export function excerpt(body, query = '') {
   const text = body.replace(/\s+/gu, ' ').trim()

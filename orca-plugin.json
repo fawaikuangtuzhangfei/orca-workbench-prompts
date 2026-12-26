@@ -2,15 +2,20 @@
   "manifestVersion": 2,
   "id": "workbench-prompts",
   "name": "PromptKit · 提示词工具箱",
-  "version": "1.4.0",
-  "description": "在 Orca 侧栏搜索、填空和复制提示词。标签和置顶项可拖动排序，普通项按最近复制排列。可一键导入整理自数字生命卡兹克 X 分享的 11 条精选。Local prompt library for Orca.",
+  "version": "1.5.0",
+  "description": "在 Orca 侧栏搜索、填空和复制提示词。标题匹配优先，可搜索多选标签、拖动置顶项、另存个人版本。一键导入整理自数字生命卡兹克 X 分享的 11 条精选。Local prompt library for Orca.",
   "license": "MIT",
   "icon": "assets/icon.png",
   "cover": {
-    "path": "assets/cover.png",
-    "alt": "PromptKit 置顶提示词的拖动手柄和可搜索、排序的完整标签列表"
+    "path": "assets/library.png",
+    "alt": "搜索性能时标题匹配优先，另存新提示词时可搜索并多选标签"
   },
   "screenshots": [
+    {
+      "path": "assets/cover.png",
+      "alt": "PromptKit 置顶提示词的拖动手柄和可搜索、排序的完整标签列表",
+      "caption": "清空搜索后拖动置顶项，打开「更多」查找和排列标签。"
+    },
     {
       "path": "assets/curated.png",
       "alt": "从精选页一键导入 11 条提示词，个人库自动选中「卡兹克提示词」标签",

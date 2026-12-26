@@ -2,6 +2,30 @@
 import { excerpt, fields } from './model.js'
 import { icon } from './icons.js'
 
+// Controls shared by the library, tag picker and editor in index.html.
+/** @overload
+ * @param {'title'|'search'|'tag-search'|'tags'|'import-file'} id
+ * @returns {HTMLInputElement} */
+/** @overload
+ * @param {'body'|'manual'|'import-json'} id
+ * @returns {HTMLTextAreaElement} */
+/** @overload
+ * @param {'tag-picker'|'discard'|'fallback'} id
+ * @returns {HTMLDialogElement} */
+/** @overload
+ * @param {'editor'} id
+ * @returns {HTMLFormElement} */
+/** @overload
+ * @param {'new'|'tools'|'import-curated'|'export'|'merge'|'copy-preview'} id
+ * @returns {HTMLButtonElement} */
+/** @overload
+ * @param {string} id
+ * @returns {HTMLElement} */
+/** @param {string} id */
+export function byId(id) {
+  return document.getElementById(id)
+}
+
 export function node(tag, cls = '', text = '') {
   const el = document.createElement(tag)
   el.className = cls

@@ -1,9 +1,7 @@
 import { moveVisible } from './order.js'
 import { enableReorder } from './reorder.js'
-import { button, moveHandle, node } from './views.js'
+import { byId as $, button, moveHandle, node } from './views.js'
 import { icon } from './icons.js'
-
-const $ = id => document.getElementById(id)
 
 export function createTagPicker(onSelect, onOrder) {
   const bar = $('tag-bar')
@@ -71,7 +69,7 @@ export function createTagPicker(onSelect, onOrder) {
       strip.replaceChildren(all, ...visible)
     }
     if (previous !== null) {
-      const el = [...strip.children].find(item => item.textContent === previous) || opener
+      const el = [...strip.querySelectorAll('button')].find(item => item.textContent === previous) || opener
       el.focus({ preventScroll: true })
     }
   }
@@ -88,9 +86,11 @@ export function createTagPicker(onSelect, onOrder) {
     onOrder(next)
     const row = [...options.children].find(el => el.querySelector('.tag-select')?.textContent === name)
     const handle = row?.querySelector(control)
-    const focus = handle?.disabled ? row?.querySelector('.tag-select') : handle
-    focus?.focus({ preventScroll: true })
-    focus?.scrollIntoView({ block: 'nearest' })
+    const focus = handle instanceof HTMLButtonElement && handle.disabled ? row?.querySelector('.tag-select') : handle
+    if (focus instanceof HTMLElement) {
+      focus.focus({ preventScroll: true })
+      focus.scrollIntoView({ block: 'nearest' })
+    }
   }
 
   const cancelDrag = enableReorder(options, '.tag-option', move)
@@ -165,11 +165,12 @@ export function createTagPicker(onSelect, onOrder) {
     }
     if (event.target === search && event.key === 'Enter') {
       event.preventDefault()
-      options.querySelector('.tag-select')?.click()
+      const first = options.querySelector('.tag-select')
+      if (first instanceof HTMLButtonElement) first.click()
     }
     if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return
-    const choices = [...options.querySelectorAll('.tag-select')]
-    const index = choices.indexOf(event.target)
+    const choices = [...options.querySelectorAll('button')].filter(button => button.classList.contains('tag-select'))
+    const index = choices.findIndex(button => button === event.target)
     if (!choices.length || (index < 0 && event.target !== search)) return
     event.preventDefault()
     if (event.key === 'ArrowUp' && index === 0) search.focus()
