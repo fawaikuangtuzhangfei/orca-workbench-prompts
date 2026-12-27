@@ -111,16 +111,24 @@ def seed(page, data, via_file=False):
 
 def assert_fits(page):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    for button in page.locator("button:visible").all():
-        box = button.bounding_box()
-        assert (
-            box["x"] >= -1
-            and box["x"] + box["width"] <= page.viewport_size["width"] + 1
-        ), button.evaluate("button => button.outerHTML")
+    # ResizeObserver can change how many tags fit. Measure the visible buttons
+    # together so an index from one layout cannot refer to a different layout.
+    boxes = page.locator("button:visible").evaluate_all("""buttons => buttons.map(button => {
+        const {left, right} = button.getBoundingClientRect()
+        return {left, right, label: button.title || button.textContent}
+    })""")
+    assert boxes
+    width = page.viewport_size["width"]
+    for box in boxes:
+        assert box["left"] >= -1 and box["right"] <= width + 1, box
 
 
 def assert_tag_bar_fits(page):
     expect(page.locator("#tag-bar")).to_be_visible()
+    # Let the resize callback update the tag strip before checking its width.
+    page.evaluate(
+        "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r())))"
+    )
     page.wait_for_function(
         """() => {
           const bar = document.querySelector('#tag-bar')
