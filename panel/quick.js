@@ -3,6 +3,8 @@ import { icon } from './icons.js'
 import { node, button } from './views.js'
 import { emptyLibrary, filterItems, rankMatches, excerpt, fields } from './model.js'
 import { quickSlots } from './quick-slots.js'
+import { createBatch } from './batch.js'
+import { composing, justComposed } from './composition.js'
 
 const mac = /Mac|iPhone|iPad/.test(navigator.platform)
 const shortcut = number => (mac ? '⌥' : 'Alt+') + number
@@ -13,10 +15,11 @@ const shortcut = number => (mac ? '⌥' : 'Alt+') + number
  *   storage: import('./storage.js').StorageBridge,
  *   items: () => Prompt[],
  *   activate: (item: Prompt) => void,
- *   notify: (message: string) => void
+ *   notify: (message: string) => void,
+ *   onSlotsChange?: () => void
  * }} options
  */
-export function createQuickAccess({ storage, items, activate, notify }) {
+export function createQuickAccess({ storage, items, activate, notify, onSlotsChange }) {
   const dialog = document.createElement('dialog')
   dialog.id = 'quick-dialog'
   dialog.setAttribute('aria-labelledby', 'quick-heading')
@@ -40,6 +43,7 @@ export function createQuickAccess({ storage, items, activate, notify }) {
   search.append(icon('search'), input)
   const results = node('div')
   results.id = 'quick-results'
+  const batch = createBatch(results)
   const label = node('div', 'quick-label')
   const choices = node('div')
   choices.id = 'quick-slots'
@@ -59,9 +63,17 @@ export function createQuickAccess({ storage, items, activate, notify }) {
   /** @type {Prompt[]} */
   let matches = []
   let selected = -1, assigning = 0, confirming = -1
-  let composing = false
-  const slots = quickSlots(storage, sync, warn)
+  const slots = quickSlots(storage, () => {
+    onSlotsChange?.()
+    sync()
+  }, warn)
   const byId = id => id ? items().find(item => item.id === id) : undefined
+
+  /** @param {number} id */
+  function shortcutFor(id) {
+    const assigned = slots.available ? slots.value.indexOf(id) : -1
+    return assigned < 0 ? '' : shortcut(assigned + 1)
+  }
 
   function status(text, error = false) {
     tip.classList.toggle('danger', error)
@@ -81,6 +93,7 @@ export function createQuickAccess({ storage, items, activate, notify }) {
       previous.classList.remove('is-current')
       previous.querySelector('.quick-assign').tabIndex = -1
     }
+    batch.ensure(index + 1)
     const row = results.children[index]
     if (row) {
       row.classList.add('is-current')
@@ -102,7 +115,7 @@ export function createQuickAccess({ storage, items, activate, notify }) {
     activate(item)
   }
 
-  function rowFor(item, index) {
+  function rowFor(item, index, query) {
     const row = node('div', 'quick-row')
     row.dataset.id = item.id
     const fill = fields(item.body).length > 0
@@ -110,12 +123,11 @@ export function createQuickAccess({ storage, items, activate, notify }) {
     action.className = 'quick-use'
     action.tabIndex = -1
     const text = node('span')
-    text.append(node('strong', '', item.title), node('small', '', excerpt(item.body, input.value)))
+    text.append(node('strong', '', item.title), node('small', '', excerpt(item.body, query)))
     action.append(text)
     action.onclick = () => use(item.id)
 
-    const assigned = slots.value.indexOf(item.id)
-    const key = assigned < 0 ? '' : shortcut(assigned + 1)
+    const key = shortcutFor(item.id)
     const change = button(t('设置快捷键 ', 'Set shortcut for ') + item.title + ' ' + key, key ? null : 'keys')
     change.className = 'quick-assign'
     change.tabIndex = -1
@@ -144,14 +156,13 @@ export function createQuickAccess({ storage, items, activate, notify }) {
       const assigned = slots.value.map(id => all.find(item => item.id === id)).filter(Boolean)
       matches = assigned.concat(all.filter(item => !slots.value.includes(item.id)))
     }
-    results.replaceChildren(...matches.map(rowFor))
+    const index = keepId ? matches.findIndex(item => item.id === keepId) : 0
+    batch.reset(matches.length, i => rowFor(matches[i], i, query), index + 1)
     if (!matches.length) {
       results.append(node('div', 'muted', all.length
         ? t('没有匹配的提示词', 'No matching prompts')
         : t('先添加一条提示词', 'Add a prompt to get started')))
     }
-    results.scrollTop = 0
-    const index = keepId ? matches.findIndex(item => item.id === keepId) : 0
     // A disappeared selection must not silently activate its successor.
     select(matches.length ? index : -1, !!keepId)
   }
@@ -242,7 +253,7 @@ export function createQuickAccess({ storage, items, activate, notify }) {
 
   function handleKey(e) {
     if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.getModifierState('AltGraph') ||
-        composing || e.isComposing || e.keyCode === 229 || e.defaultPrevented) return false
+        composing(e) || e.defaultPrevented) return false
     // Option produces different characters on macOS. Match the physical key.
     const digit = /^Digit([1-9])$/.exec(e.code)
     if (!digit && e.code !== 'KeyQ') return false
@@ -255,25 +266,33 @@ export function createQuickAccess({ storage, items, activate, notify }) {
     return true
   }
 
-  input.oninput = () => showResults()
+  input.oninput = event => { if (!composing(event)) showResults() }
+  input.addEventListener('compositionend', () => showResults())
   close.onclick = () => dialog.close()
   back.onclick = goBack
   clear.onclick = () => save(-1)
   replace.onclick = () => save(confirming)
+  // Let Escape cancel a candidate without also dismissing the native dialog.
+  dialog.oncancel = event => { if (composing(event)) event.preventDefault() }
   dialog.onclose = () => {
     if (dialog.open) return
     matches = []
+    batch.clear()
     results.replaceChildren()
     choices.replaceChildren()
     label.textContent = label.title = selection.textContent = input.value = ''
   }
-  document.addEventListener('compositionstart', () => { composing = true })
-  document.addEventListener('compositionend', () => { composing = false })
   dialog.onkeydown = e => {
-    if (e.isComposing || composing || e.keyCode === 229 || e.defaultPrevented || handleKey(e)) return
+    if (justComposed(e)) {
+      e.preventDefault()
+      e.stopPropagation()
+      return
+    }
+    if (composing(e) || e.defaultPrevented || handleKey(e)) return
     if (e.key === 'Escape') {
       e.preventDefault()
       e.stopPropagation()
+      if (e.repeat) return
       if (assigning) goBack()
       else dialog.close()
       return
@@ -293,5 +312,5 @@ export function createQuickAccess({ storage, items, activate, notify }) {
     }
   }
 
-  return { open, handleKey, sync, load: slots.load }
+  return { open, handleKey, sync, load: slots.load, shortcutFor }
 }

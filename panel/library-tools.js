@@ -101,8 +101,8 @@ export function setupLibraryTools({ closeMenu, onFill }) {
   $('quick').title = quick + ' (' + alt + 'Q)'
   $('quick').setAttribute('aria-label', quick)
   $('guide').prepend(node('h2', '', quick), node('p', '', t(
-    `在列表中点闪电或按 ${alt}Q，搜索整个提示词库。回车复制，遇到模板会先打开填空。点右侧键盘图标分配固定编号，之后按 ${alt}1 到 ${alt}9 即可调用。在「更多操作」里的「填空模板」可以试用三个例子。`,
-    `Click the bolt or press ${alt}Q in the list to search your whole library. Enter copies text or opens a template. Use the keyboard icon to assign a number, then press ${alt}1 through ${alt}9 in the list. Try the three starter templates in the More menu.`
+    `在列表中点闪电或按 ${alt}Q，搜索整个提示词库。点右侧键盘图标分配固定编号，之后按 ${alt}1 到 ${alt}9 即可调用。通过快速调用或编号打开模板后，点「复制并返回」会回到原列表。快捷键仅在面板内生效。`,
+    `Click the bolt or press ${alt}Q in the list to search your whole library. Use the keyboard icon to assign a number, then press ${alt}1 through ${alt}9 in the list. Templates opened this way offer Copy & return to take you back to the list. Shortcuts work only in the panel.`
   )))
   const start = t('填空模板', 'Starter templates')
   const templates = button(start, 'brace', null, start)

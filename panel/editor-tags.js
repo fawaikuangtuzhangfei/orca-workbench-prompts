@@ -1,6 +1,7 @@
 import { byId as $, button, node } from './views.js'
 import { icon } from './icons.js'
 import { t } from './i18n.js'
+import { justComposed } from './composition.js'
 
 // Keep imported tags intact, including commas and line breaks. Only parse
 // separators in newly entered text, never in the selected values.
@@ -155,6 +156,11 @@ export function createEditorTags(orderedTags) {
     change()
   }
   input.onkeydown = event => {
+    if (justComposed(event)) {
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
     if (composing || event.isComposing || event.keyCode === 229) {
       event.stopPropagation()
       return

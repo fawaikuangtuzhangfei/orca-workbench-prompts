@@ -3,6 +3,7 @@ import { enableReorder } from './reorder.js'
 import { byId as $, button, moveHandle, node } from './views.js'
 import { icon } from './icons.js'
 import { t } from './i18n.js'
+import { composing, justComposed } from './composition.js'
 
 export function createTagPicker(onSelect, onOrder) {
   const bar = $('tag-bar')
@@ -147,6 +148,7 @@ export function createTagPicker(onSelect, onOrder) {
     search.focus()
   }
   $('close-tags').onclick = () => picker.close()
+  picker.oncancel = event => { if (composing(event)) event.preventDefault() }
   picker.onclose = () => {
     cancelDrag()
     opener.setAttribute('aria-expanded', 'false')
@@ -158,7 +160,11 @@ export function createTagPicker(onSelect, onOrder) {
         event.clientY < r.top || event.clientY > r.bottom) picker.close()
   }
   picker.onkeydown = event => {
-    if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) return
+    if (justComposed(event)) {
+      event.preventDefault()
+      return
+    }
+    if (composing(event) || event.defaultPrevented) return
     if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
@@ -179,10 +185,12 @@ export function createTagPicker(onSelect, onOrder) {
     else if (event.key === 'ArrowUp') choices.at(index < 0 ? -1 : index - 1).focus()
     else choices[Math.min(choices.length - 1, index + 1)].focus()
   }
-  search.oninput = () => {
+  function refreshSearch() {
     renderOptions()
     options.scrollTop = 0
   }
+  search.oninput = event => { if (!composing(event)) refreshSearch() }
+  search.addEventListener('compositionend', refreshSearch)
 
   new ResizeObserver(() => {
     if (bar.clientWidth !== lastWidth) layout()

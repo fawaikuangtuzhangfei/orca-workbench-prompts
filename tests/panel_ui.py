@@ -174,8 +174,14 @@ def keyboard_and_templates(page):
     )
     assert page.evaluate("fixture.copies") == []
     search.press("Enter")
-    assert page.evaluate("fixture.copies") == [prompt]
+    expect(page.locator(".field-value").first).to_be_focused()
+    assert page.evaluate("fixture.copies") == []
+    page.keyboard.press("Escape")
     expect(search).to_be_focused()
+    # The copy icon preserves the original template, including CRLF.
+    page.locator('.row.selected [data-action="copy"]').click()
+    assert page.evaluate("fixture.copies") == [prompt]
+    search.focus()
     search.press("Shift+Enter")
     expect(page.locator(".field-value").first).to_be_focused()
     page.keyboard.press("Escape")
@@ -394,6 +400,9 @@ def partial_import_and_retry(page):
     expect(active).to_have_text(SOURCE_TAG)
     expect(active).to_be_in_viewport(ratio=0.95)
     expect(page.locator("#search")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(page.locator("#search")).to_have_value("")
+    expect(active).to_have_text(SOURCE_TAG)
     page.keyboard.press("Escape")
     expect(active).to_have_text("全部")
     expect(active).to_be_in_viewport(ratio=0.95)

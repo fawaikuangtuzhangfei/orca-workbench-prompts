@@ -2,13 +2,13 @@
   "manifestVersion": 2,
   "id": "workbench-prompts",
   "name": "PromptKit · 提示词工具箱",
-  "version": "1.6.0",
-  "description": "本地提示词库，支持提示词管理、标签搜索、模板填空和快捷复制。内置 11 条整理自数字生命卡兹克分享的精选。A local prompt library for Orca. Search, fill and copy prompt templates and snippets with numbered shortcuts. English and Chinese.",
+  "version": "1.7.0",
+  "description": "本地提示词库，支持提示词管理、标签搜索、模板填空和快捷复制。回车填空或复制，9 个固定编号，11 条整理自数字生命卡兹克分享的精选。Local prompt library for Orca. Search prompt templates and snippets, press Enter to fill or copy, or use nine shortcuts. English and Chinese.",
   "license": "MIT",
   "icon": "assets/icon.png",
   "cover": {
     "path": "assets/cover.png",
-    "alt": "在 PromptKit 侧栏搜索本地提示词。Search saved prompts in the PromptKit sidebar."
+    "alt": "搜索提示词，查看快捷编号并按回车填空。Search prompts, see assigned shortcuts and press Enter to fill a template."
   },
   "screenshots": [
     {

@@ -15,7 +15,7 @@ Search your local prompt library, fill in a template and copy the result. Keep n
 需要 Orca 桌面版 1.4.291 或以上。在 **Settings → Plugins** 搜索 **PromptKit**，确认发布者为 `fawaikuangtuzhangfei`，或打开 [Orca 社区插件页](https://orca.dev/plugins/fawaikuangtuzhangfei/orca-workbench-prompts)。也可以通过命令行安装。
 
 ```sh
-orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.6.0 --json
+orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.7.0 --json
 ```
 
 命令行会显示本次安装的权限和确认命令。确认执行方式为 `sandboxed-ui`、权限仅为 `storage:own`，再执行 Orca 返回的确认命令。安装后在右侧栏点书本图标打开 PromptKit。已有用户直接更新即可，插件标识保持不变。
@@ -26,7 +26,9 @@ orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.6.0 --json
 
 1. 输入关键词，用 ↑ ↓ 选中结果。按 Enter 复制普通提示词，遇到模板会先打开填空页。
 2. 点提示词右侧的键盘图标或编号，选一个位置。也可以在搜索框按 Tab 再按 Enter 设置。已有其他提示词占用时，会先问你是否替换。
-3. 回到列表，按 `Alt+1` 到 `Alt+9`，Mac 用 `⌥1` 到 `⌥9`。移除一个快捷键，其他编号保持不变。
+3. 回到列表就能看到已绑定的编号。按 `Alt+1` 到 `Alt+9`，Mac 用 `⌥1` 到 `⌥9`。移除一个快捷键，其他编号保持不变。
+
+从快捷窗口或编号打开模板，点「复制并返回」会回到之前的搜索结果和标签。复制失败时可以留在填写页手动复制。想连续改几次值，可以从主搜索或列表的「填空」进入，复制后继续填写。
 
 快捷键只在 PromptKit 列表或快速调用窗口获得焦点时生效。编辑、填空和其他应用中的输入不会触发它们。若系统占用了组合键，可用鼠标点闪电再点提示词。
 
@@ -81,7 +83,10 @@ orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.6.0 --json
 | --- | --- |
 | 搜索 | 在列表里按 `/`，用空格分隔关键词，匹配标题、正文和标签 |
 | 紧凑视图 | 点搜索框右侧的列表按钮，隐藏摘要。命中正文时仍会显示匹配片段 |
-| 快速复制 | 在搜索框用 ↑ ↓ 选择，Enter 复制，Shift+Enter 打开可填空的模板 |
+| 回车取用 | 在主搜索框用 ↑ ↓ 选择，Enter 复制普通提示词或打开模板填空。原来的 Shift+Enter 仍可打开模板 |
+| 复制原文 | 点行末的复制图标，保留模板里的 `{{字段}}` |
+| 连续搜索 | 在主搜索按 Enter 复制成功后，原搜索词会被选中。直接输入下一条，或按方向键继续选 |
+| 清除筛选 | 在列表按 Esc 先清搜索词，再按一次退出标签筛选。弹窗打开时优先关闭弹窗 |
 | 查看全文 | 点标题或正文摘要，Esc 返回 |
 | 整理 | 用逗号分隔标签。点图钉置顶，点铅笔编辑或删除，删除后可立即撤销 |
 | 保存 | Ctrl+Enter 或 ⌘+Enter。在填空页用相同快捷键复制结果 |
@@ -122,9 +127,13 @@ In Orca Desktop 1.4.291 or later, go to **Settings → Plugins** and install [Pr
 
 **Set a shortcut.** Click the bolt or press Alt+Q (⌥Q on Mac) in the library. Search across all tags, then press Enter to copy a prompt or fill in a template. Click the keyboard icon beside a result, or press Tab and Enter, to assign one of nine positions. Press Alt+1 through Alt+9 (⌥1 through ⌥9 on Mac) while the list or Quick access has focus. Changing pins and removing shortcuts leaves other numbers in place.
 
+Your assigned numbers also appear in the main list. For a template launched from Quick access or a numbered shortcut, **Copy & return** restores the original list and filters after a successful copy. For repeated edits, open the template from the main list. The fields stay open after copying.
+
 **Build a collection.** Browse the 11 featured prompts adapted from [@Khazix0918](https://x.com/Khazix0918)'s two posts linked above. Choose **Import all** to add the current language's set. Title and body matches keep your existing tags and gain the source tag. Open a personal prompt and choose **··· → Save a copy** to make an independent version.
 
-**Search and organize.** Press `/` in the list and type words from a title, body or tag. Title matches rank first. In the main search box Enter copies the original text and Shift+Enter opens a template. Repeated `{{fields}}` only need one value. Clear the search to drag pins. Unpinned prompts are ordered by recent copies. Use Ctrl+Enter or ⌘+Enter to save edits.
+**Search and copy.** Press `/` in the list and type words from a title, body or tag. Title matches rank first. In the search box, Enter copies plain text or opens a template. Shift+Enter still opens a template. To keep the original `{{fields}}`, click the copy icon on the row. Repeated fields only need one value.
+
+**Continue searching.** After a successful Enter copy in the main search box, type over the selected query or use the arrow keys to choose another result. Esc clears the query first, then the tag filter. Clear the search to drag pins. Unpinned prompts are ordered by recent copies. Use Ctrl+Enter or ⌘+Enter to save edits.
 
 **Back up and share feedback.** The sandboxed panel requests only `storage:own`. It never sends prompts, reads your clipboard in the background or accesses your projects or terminals. Export a JSON backup before switching devices or uninstalling. The 1 MiB library and backups are plain text. Custom orders, shortcuts and compact view stay on this device. **··· → Give feedback** opens a [public GitHub issue form](https://github.com/fawaikuangtuzhangfei/orca-workbench-prompts/issues/new) in your browser without attaching any data. Remove private details before posting.
 
@@ -150,6 +159,9 @@ python tests/panel_ui.py
 python tests/editor_tags.py
 python tests/i18n.py
 python tests/quick_access.py
+python tests/continuity.py
+python tests/list_controls.py
+python tests/batches.py
 python tests/library_tools.py
 python tests/macos_smoke.py
 ```

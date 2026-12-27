@@ -98,7 +98,8 @@ def exercise(page):
     assert page.evaluate("fixture.copies") == ["  Copy this.\r\n"]
     page.locator("#copy-preview").click()
     assert page.evaluate("fixture.copies.pop()") == "Check main against main."
-    page.keyboard.press("Escape")
+    expect(main).to_be_focused()
+    expect(page.locator("#notice")).to_be_visible()
     expect(main).to_have_value("Archived")
 
     # Pinning, filtering, removing a shortcut and reloading may never shift slot 8.

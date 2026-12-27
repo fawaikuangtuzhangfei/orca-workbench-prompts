@@ -43,6 +43,9 @@ jobs:
           python tests/editor_tags.py
           python tests/i18n.py
           python tests/quick_access.py
+          python tests/continuity.py
+          python tests/list_controls.py
+          python tests/batches.py
           python tests/library_tools.py
           python tests/macos_smoke.py
       - name: Render the sandboxed panel in Orca on a clean hosted Mac

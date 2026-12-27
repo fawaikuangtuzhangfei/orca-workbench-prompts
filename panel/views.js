@@ -73,7 +73,44 @@ export function moveHandle(label) {
   return grip
 }
 
-export function promptRow(item, query, compact, movable = false) {
+// Slot updates can arrive while the user is navigating a row or assigning a key.
+// Change the badge in place so the browser keeps focus on the original control.
+export function setRowShortcut(row, shortcut, compact = row.parentElement?.classList.contains('compact')) {
+  const old = row.querySelector('.row-shortcut')
+  if ((old?.title || '') === shortcut) return
+  const title = row.querySelector('.row-title')
+  const action = row.querySelector('[data-action=fill]') || row.querySelector('[data-action=copy]')
+  old?.remove()
+  if (!shortcut) {
+    title.removeAttribute('aria-describedby')
+    action.removeAttribute('aria-keyshortcuts')
+    return
+  }
+  const badge = node('kbd', 'row-shortcut')
+  badge.id = 'shortcut-' + row.dataset.id
+  badge.title = shortcut
+  badge.append(node('span', '', shortcut))
+  title.setAttribute('aria-describedby', badge.id)
+  action.setAttribute('aria-keyshortcuts', 'Alt+' + shortcut.slice(-1))
+  if (compact) title.after(badge)
+  else row.querySelector('.details').prepend(badge)
+}
+
+export function showSearchHint(item, hasQuery, hasTag, hasResults) {
+  const action = item && fields(item.body).length ? t('填空', 'Fill in') : t('复制', 'Copy')
+  byId('shortcuts').hidden = !hasResults && !hasQuery && !hasTag
+  byId('select-hint').hidden = !hasResults
+  byId('enter-hint').hidden = !item
+  byId('enter-action').textContent = action
+  byId('escape-hint').hidden = !hasQuery && !hasTag
+  byId('escape-action').textContent = hasQuery ? t('清空搜索', 'Clear search') : t('全部标签', 'All tags')
+  const status = byId('search-status')
+  const message = item ? item.title + ' · Enter ' + action :
+    hasResults ? t('请用方向键重新选择', 'Select a prompt with the arrow keys') : t('没有匹配项', 'No matches')
+  if (status.textContent !== message) status.textContent = message
+}
+
+export function promptRow(item, query, compact, movable = false, shortcut = '') {
   const terms = query.toLowerCase().match(/\S+/gu) ?? []
   const row = node('article', 'row')
   row.dataset.id = item.id
@@ -83,19 +120,22 @@ export function promptRow(item, query, compact, movable = false) {
   const pin = button(item.pinned ? t('取消置顶', 'Unpin') : t('置顶', 'Pin'), 'pinned', 'pin')
   pin.setAttribute('aria-pressed', String(item.pinned))
   const edit = button(t('编辑', 'Edit'), 'edit', 'edit')
-  const copy = button(t('复制正文', 'Copy prompt'), 'copy', 'copy')
+  const template = fields(item.body).length > 0
+  const copy = button(template ? t('复制原文（保留填空标记）', 'Copy original with placeholders')
+    : t('复制正文', 'Copy prompt'), 'copy', 'copy')
   const line = node('div', 'row-head')
   if (item.pinned && movable) line.append(moveHandle(item.title))
   line.append(title, pin, edit, copy)
   const description = highlight(node('div', 'excerpt'), excerpt(item.body, query), terms)
   const details = node('div', 'details')
-  if (fields(item.body).length) {
+  if (template) {
     const fillButton = button(t('填空后复制', 'Fill in before copying'), 'brace', 'fill', compact ? '' : t('填空', 'Fill'))
     if (compact) line.insertBefore(fillButton, pin)
     else details.append(fillButton)
   }
   for (const tag of item.tags) details.append(node('span', 'tag', tag))
   row.append(line, description, details)
+  if (shortcut) setRowShortcut(row, shortcut, compact)
   return row
 }
 

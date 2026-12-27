@@ -66,8 +66,13 @@ def exercise(page):
     expect(pin).to_have_attribute("aria-pressed", "true")
     expect(search).to_be_focused()
     search.press("Enter")
-    check_copy(page, 1, prompt)
+    expect(field).to_be_focused()
+    assert page.evaluate("fixture.trustedCopies") == 0
+    page.keyboard.press("Escape")
     expect(search).to_be_focused()
+    copy.click()
+    check_copy(page, 1, prompt)
+    expect(copy).to_be_focused()
 
     page.locator("#featured").click()
     page.keyboard.press("End")
@@ -113,7 +118,13 @@ def exercise(page):
     page.keyboard.press("/")
     search.press("ArrowDown")
     search.press("Enter")
-    check_copy(page, 5, prompt)
+    expect(field).to_be_focused()
+    check_copy(page, 4, curated)
+    field.fill("Service.cancel")
+    page.keyboard.press(SHORTCUT)
+    check_copy(page, 5, prompt.replace("{{方法}}", "Service.cancel"))
+    expect(field).to_be_focused()
+    page.keyboard.press("Escape")
     expect(search).to_be_focused()
     page.reload()
     expect(page.locator("#tags-list button").nth(1)).to_have_text("性能")
@@ -157,6 +168,8 @@ def exercise(page):
     field.fill("Service.run")
     page.keyboard.press(SHORTCUT)
     check_copy(page, 1, prompt.replace("{{方法}}", "Service.run"))
+    expect(search).to_be_focused()
+    expect(page.locator("#notice")).to_be_visible()
 
 
 def main():

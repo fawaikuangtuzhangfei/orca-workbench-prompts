@@ -25,7 +25,7 @@
     <div id="filters">
       <div class="toolbar">
         <div class="search"><span data-icon="search"></span>
-          <input type="text" id="search" autocomplete="off" spellcheck="false" aria-label="搜索提示词" data-en-aria-label="Search prompts" placeholder="搜索提示词" data-en-placeholder="Search prompts" title="搜索标题、正文或标签" data-en-title="Search titles, text or tags" aria-controls="list">
+          <input type="text" id="search" autocomplete="off" spellcheck="false" aria-label="搜索提示词" data-en-aria-label="Search prompts" placeholder="搜索提示词" data-en-placeholder="Search prompts" title="搜索标题、正文或标签" data-en-title="Search titles, text or tags" aria-controls="list" aria-describedby="search-status">
           <button id="clear" title="清空搜索" data-en-title="Clear search" aria-label="清空搜索" data-en-aria-label="Clear search" data-icon="close" hidden></button>
           <kbd id="hint">/</kbd>
         </div>
@@ -38,7 +38,13 @@
       </div>
     </div>
     <div id="list" aria-label="提示词列表" data-en-aria-label="Prompt list"><p class="muted" data-en="Loading prompts…">正在读取提示词…</p></div>
-    <div id="shortcuts"><span><kbd>↑</kbd> <kbd>↓</kbd> <span data-en="Select">选择</span></span><span><kbd>Enter</kbd> <span data-en="Copy">复制</span></span></div>
+    <div id="search-status" role="status" aria-atomic="true"></div>
+    <div id="shortcuts" hidden>
+      <span id="search-hint"><kbd>/</kbd> <span data-en="Search">搜索</span></span>
+      <span id="select-hint"><kbd>↑</kbd> <kbd>↓</kbd> <span data-en="Select">选择</span></span>
+      <span id="enter-hint"><kbd>Enter</kbd> <span id="enter-action"></span></span>
+      <span id="escape-hint"><kbd>Esc</kbd> <span id="escape-action"></span></span>
+    </div>
   </main>
   <section id="secondary" hidden>
     <header><button id="back" title="返回列表" data-en-title="Back to list" aria-label="返回列表" data-en-aria-label="Back to list" data-icon="back"></button>
@@ -87,15 +93,17 @@
         <div id="summary" role="status"></div>
       </div>
       <div id="guide" hidden>
-        <h2 data-en="Copy quickly">快速复制</h2>
-        <p><span data-en="Select a title to preview it, or use the copy icon to copy the prompt. Press">点标题预览，点右侧复制图标复制完整正文。按</span> <kbd>/</kbd> <span data-en="to search,">搜索，用</span> <kbd>↑</kbd> <kbd>↓</kbd> <span data-en="to select and">选择，按</span> <kbd>Enter</kbd> <span data-en="to copy.">复制。</span></p>
+        <h2 data-en="Search and copy">搜索与复制</h2>
+        <p data-en="Press / in the list to search. Use ↑ and ↓ to select a result. Enter copies plain text or opens a template. Click the copy icon to copy the original text, including placeholders.">在列表按 / 搜索，用 ↑ ↓ 选择，按 Enter 复制普通提示词或打开模板填空。点右侧复制图标可复制原文，保留填空标记。</p>
+        <p data-en="After Enter copies a prompt, the search text is selected. Type to replace it or keep moving through the results. Esc clears the search first, then the tag filter.">在搜索框按 Enter 复制成功后，搜索词会自动选中。直接输入新词，或继续用方向键选择。按 Esc 先清搜索，再按一次取消标签筛选。</p>
         <h2 data-en="Tags and pinned prompts">整理标签和置顶提示词</h2>
         <p data-en="Select More or the sort icon to find and reorder tags. Drag the handles to move tags or pinned prompts, or focus a handle and use ↑ and ↓.">点标签栏右侧的「更多」或排序图标，可查找标签、拖动排序。置顶多条后，将鼠标移到标题旁的手柄拖动。手柄聚焦时也能用 ↑ ↓ 调整位置。</p>
         <p data-en="Title matches rank above tags and text. Clear the search to reorder pins. When a tag filter is active, only visible pins move. Other prompts follow copy recency.">搜索优先匹配标题，其次是标签和正文。清空搜索后可以拖动置顶项。只按标签筛选时，拖动只交换可见项的位置。普通提示词按最近复制排列。</p>
         <h2 data-en="Keep the original">保留原版</h2>
         <p data-en="Select a title in your library, then choose ··· → Save a copy. Change the title, text or tags and save it as a separate prompt.">点个人提示词标题，打开右上角的「···」，选择「另存为新提示词」。修改标题、正文或标签，保存后会得到一份独立的副本。</p>
         <h2 data-en="Fill a field once">只填这一次</h2>
-        <p data-en="Type {{module}} in a prompt. Select Fill or press Shift + Enter in search to fill in each unique field once. Regular copy keeps the markers.">在正文里写上 {{模块名}}，使用时点「填空」，或在搜索框按 Shift + Enter。同名字段只填一次。普通复制会保留这些标记。</p>
+        <p data-en="Choose ··· → Starter templates to try a code review, debugging or task handoff.">在「··· → 填空模板」里可以试用代码评审、定位故障和工作交接。</p>
+        <p data-en="Type {{module}} in a prompt. Choose Fill or press Enter in the main search box. Shift+Enter also works. Fill each field once. Choose Copy result to keep editing the values.">在正文里写上 {{模块名}}，使用时点「填空」，或在主搜索框按 Enter。原来的 Shift+Enter 也能打开填空。同名字段只填一次，点「复制结果」后还可以继续改值。</p>
         <h2 data-en="Save and back up">保存与备份</h2>
         <p><span data-en="Press">编辑时按</span> <kbd class="save-keys"></kbd> <span data-en="to save your edits. Your library stays in Orca on this device and is shared across projects. Export a JSON backup before switching devices or uninstalling.">保存。提示词保存在 Orca 的插件存储中，跨项目共用。换设备或卸载前，请导出 JSON 备份。</span></p>
         <p data-en="Copy only writes to your clipboard. PromptKit never pastes, sends or runs the text automatically.">复制只写入剪贴板。插件不会自动粘贴、发送或执行内容。</p>

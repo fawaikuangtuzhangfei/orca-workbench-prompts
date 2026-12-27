@@ -197,9 +197,32 @@ mark { color: var(--tint); background: color-mix(in srgb, var(--tint) 16%, trans
 .details { margin-top: 6px; overflow: hidden; height: 22px }
 .details button { margin-left: -3px; min-height: 21px; padding: 0 5px; font-size: 12px; color: var(--tint); background: var(--wash) }
 .details button svg { width: 14px; height: 14px }
+.row-shortcut { flex: none; color: var(--tint); border-color: color-mix(in srgb, var(--tint) 25%, var(--line)) }
+.row-head .row-shortcut { margin: 0 4px }
+@media (max-width: 320px) {
+  /* Keep the full key in the accessible description, showing the final digit. */
+  .row-head .row-shortcut span { display: flex; justify-content: end; overflow: hidden; width: 1ch }
+}
+@media (max-width: 280px) {
+  #list.compact .row-head button:is([data-action=pin],[data-action=edit],[data-action=copy],[data-action=fill]) {
+    width: 24px; padding-inline: 0
+  }
+}
 .tag { font-size: 11.5px; color: var(--sub) }
 .tag::before { content: '#'; opacity: .7; margin-right: 1px }
-#shortcuts { justify-content: space-between; color: var(--sub); font-size: 11px; padding: 6px 14px; border-top: 1px solid var(--line) }
+#shortcuts {
+  justify-content: space-between; flex-wrap: wrap; color: var(--sub);
+  font-size: 11px; padding: 6px 12px; border-top: 1px solid var(--line)
+}
+#shortcuts > span { white-space: nowrap }
+#search-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+#library:has(#search:focus) #search-hint,
+#library:not(:has(#search:focus)) :is(#select-hint, #enter-hint, #search-status) { display: none }
+#library:has(#menu:not([hidden])) #shortcuts { visibility: hidden }
+@media (max-width: 296px) {
+  #shortcuts { padding-inline: 9px; column-gap: 4px }
+  #shortcuts:has(#escape-hint:not([hidden])) #select-hint span { display: none }
+}
 .muted { color: var(--sub); padding: 14px }
 .empty { padding: 16vh 12px 22px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px }
 .empty .mark {
@@ -363,6 +386,9 @@ dialog::backdrop { background: #11182766 }
   overflow-wrap: anywhere; font-size: 12px; pointer-events: none
 }
 #notice.undo { pointer-events: auto; padding: 4px 8px 4px 12px }
+@media (min-height: 361px) {
+  #library:not([hidden]):has(#shortcuts:not([hidden])) ~ #notice:not(.error) { bottom: 40px }
+}
 body:has(#secondary:not([hidden]) #actions:not([hidden])) #notice { bottom: 60px }
 #notice.error { bottom: 58px; background: var(--warn); color: var(--bg) }
 #undo { text-decoration: underline; font-weight: 600 }

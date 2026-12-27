@@ -8,7 +8,10 @@ import { createTagPicker } from './tag-picker.js'
 import { createEditorTags } from './editor-tags.js'
 import { icon } from './icons.js'
 import { copyPlain } from './clipboard.js'
-import { byId as $, node, button, promptRow, emptyState, sampleRow } from './views.js'
+import { byId as $, node, button, promptRow, emptyState, sampleRow,
+  setRowShortcut, showSearchHint } from './views.js'
+import { composing, justComposed } from './composition.js'
+import { createBatch } from './batch.js'
 import { curatedTag as sourceTag, examples as originals, englishExamples } from './examples.js'
 import { localize, t } from './i18n.js'
 import { createQuickAccess } from './quick.js'
@@ -27,6 +30,9 @@ let activeTag = '', selected = 0, visible = [], ready = false
 let view = 'list', editing, originalDraft, incoming, removed
 let returnTo, lastTrigger, noticeTimer, readEpoch = 0
 let compact = false, sampleReturn
+/** @type {{ selectedId?: number, scroll: number } | undefined} */
+let quickReturn
+const rows = createBatch($('list'))
 const pending = new Set()
 
 function notice(message = '', type = 'info') {
@@ -99,19 +105,34 @@ const pinOrder = orderPreference(window.orca.storage, 'pinnedOrder', reconcilePi
   renderList(id, active?.getAttribute('data-action') || null, true)
 }, orderError)
 let libraryFresh = false
+function canActivate(item) {
+  const current = itemById(library, item.id)
+  // A copy changes recency and may recreate unchanged items. Compare the
+  // rendered text, not object identity. Never defer a clipboard write.
+  if (!store.checkingForChanges && libraryFresh &&
+      current?.title === item.title && current.body === item.body) return true
+  notice(t('提示词库正在重新读取，请稍后重试。', 'Refreshing the library. Try again in a moment.'), 'error')
+  if (!store.checkingForChanges) void refresh()
+  return false
+}
 const quick = createQuickAccess({
   storage: window.orca.storage,
   items: () => orderPinned(library.items, pinOrder.value),
+  onSlotsChange() {
+    // Changing shortcuts in another window must not replace a focused row.
+    for (const row of $('list').querySelectorAll('.row')) {
+      setRowShortcut(row, quick.shortcutFor(Number(row.getAttribute('data-id'))))
+    }
+  },
   notify: message => notice(message, 'error'),
   activate(item) {
-    // Clipboard access must stay synchronous with the user's key press.
-    if (store.checkingForChanges || !libraryFresh || itemById(library, item.id) !== item) {
-      notice(t('提示词库正在重新读取，请稍后重试。', 'Refreshing the library. Try again in a moment.'), 'error')
-      if (!store.checkingForChanges) void refresh()
-      return
+    if (!canActivate(item)) return
+    if (fields(item.body).length) {
+      quickReturn = { selectedId: visible[selected]?.id, scroll: $('list').scrollTop }
+      openReader(item, true)
+    } else {
+      copyItem(item, item.body, $('quick'), t('已复制「' + item.title + '」', 'Copied “' + item.title + '”'))
     }
-    if (fields(item.body).length) openReader(item, true)
-    else copyItem(item, item.body, $('quick'), t('已复制「' + item.title + '」', 'Copied “' + item.title + '”'))
   }
 })
 function syncOrders() {
@@ -134,6 +155,16 @@ function focusActiveTag() {
 }
 /** @type {ReturnType<typeof createEditorTags>} */
 let editorTags
+
+// Reorder takes a snapshot of the visible grips. Include every filtered pin
+// before it computes drag targets and keyboard destinations such as End.
+function preparePinMove(event) {
+  if (!event.target.closest('[data-action=move]')) return
+  const firstUnpinned = visible.findIndex(item => !item.pinned)
+  rows.ensure(firstUnpinned < 0 ? visible.length : firstUnpinned)
+}
+$('list').addEventListener('pointerdown', preparePinMove, true)
+$('list').addEventListener('keydown', preparePinMove, true)
 
 const cancelPinDrag = enableReorder($('list'), '.row:has([data-action=move])', (from, to) => {
   const ids = visible.filter(item => item.pinned).map(item => item.id)
@@ -166,10 +197,12 @@ $('list').onclick = event => {
 
 function select(index, scroll = false) {
   const list = $('list')
-  selected = Math.max(0, Math.min(index, visible.length - 1))
+  selected = visible.length ? Math.min(index, visible.length - 1) : index
+  showSearchHint(visible[selected], !!$('search').value.trim(), !!activeTag, visible.length > 0)
+  if (selected < 0 || !visible.length) return
+  rows.ensure(selected + 1)
   list.querySelector('.selected')?.classList.remove('selected')
   const row = list.children[selected]
-  if (!visible.length || !row) return
   row.classList.add('selected')
   if (scroll) row.scrollIntoView({ block: 'nearest' })
 }
@@ -290,11 +323,10 @@ function resetFilters() {
   $('search').value = ''
   activeTag = ''
 }
-function renderList(focusId, action = 'copy', keepScroll = false) {
+function renderList(focusId, action = 'copy', keepScroll = false, scroll = $('list').scrollTop) {
   if (!ready) return
   cancelPinDrag()
   const list = $('list')
-  const scroll = list.scrollTop
   $('count').textContent = String(library.items.length)
   show('count', library.items.length > 0)
   show('featured', library.items.length > 0)
@@ -303,13 +335,15 @@ function renderList(focusId, action = 'copy', keepScroll = false) {
   const query = $('search').value
   const ordered = orderPinned(filterItems(library, query, activeTag), pinOrder.value)
   visible = rankMatches(ordered, query)
+  const idx = visible.findIndex(i => i.id === focusId)
   show('clear', !!$('search').value)
   show('hint', !$('search').value)
-  show('shortcuts', !!visible.length)
   $('export').disabled = !library.items.length
   if (!library.items.length) {
+    rows.clear()
     list.replaceChildren(welcome())
   } else if (!visible.length) {
+    rows.clear()
     list.replaceChildren(emptyState(t('没有匹配的提示词', 'No matching prompts'), t('换个关键词，或清除当前筛选。', 'Try another word or clear the filters.'), t('清除筛选', 'Clear filters'), () => {
       resetFilters()
       renderList()
@@ -318,11 +352,17 @@ function renderList(focusId, action = 'copy', keepScroll = false) {
   } else {
     // A ranked result is not a projection of the manual pin order.
     const movable = !query.trim() && !!visible[1]?.pinned
-    list.replaceChildren(...visible.map(item => promptRow(item, query, compact, movable)))
+    rows.reset(visible.length, index => {
+      const item = visible[index]
+      return promptRow(item, query, compact, movable, quick.shortcutFor(item.id))
+    }, idx + 1)
   }
-  list.scrollTop = keepScroll ? scroll : 0
-  const idx = visible.findIndex(i => i.id === focusId)
-  select(idx, idx >= 0 && !keepScroll)
+  if (keepScroll && visible.length) rows.restore(scroll)
+  else list.scrollTop = 0
+  // On a passive refresh, never transfer Enter to another prompt if the
+  // original vanished. A query change or arrow key selects a result again.
+  const lost = keepScroll && idx < 0 && (focusId != null || selected < 0)
+  select(lost ? -1 : Math.max(0, idx), idx >= 0 && !keepScroll)
   if (idx >= 0 && action) {
     const target = list.children[idx].querySelector('[data-action=' + action + ']')
     if (target instanceof HTMLElement) target.focus({ preventScroll: true })
@@ -334,7 +374,7 @@ function copyItem(item, text, target, message = t('已复制到剪贴板', 'Copi
     $('manual').value = text
     $('fallback').showModal()
     $('manual').select()
-    return
+    return false
   }
   clearTimeout(timers.get(target))
   target.classList.add('success')
@@ -346,6 +386,7 @@ function copyItem(item, text, target, message = t('已复制到剪贴板', 'Copi
   }, 1600))
   notice(message)
   if (item?.id) update(Symbol(), lib => recordCopy(lib, item.id), null, () => notice(t('已复制，但未能保存最近使用顺序', 'Copied, but the recent order could not be saved.'), 'error'))
+  return true
 }
 $('done').onclick = () => $('fallback').close()
 $('fallback').onclose = () => { $('manual').value = '' }
@@ -391,7 +432,9 @@ function clearDraft() {
 function goHome(focusId) {
   // A copy has no id. Restore its source row on cancel, even after a list refresh.
   const source = lastTrigger?.closest('.row')
-  const lastId = editing?.id ?? (source && Number(source.dataset.id))
+  const lastId = quickReturn ? quickReturn.selectedId : editing?.id ?? (source && Number(source.dataset.id))
+  const scroll = quickReturn?.scroll
+  quickReturn = undefined
   fileEpoch++
   sampleReturn = null
   openView('list')
@@ -403,7 +446,7 @@ function goHome(focusId) {
     if (!filterItems(library, $('search').value, activeTag).some(i => i.id === focusId)) resetFilters()
     renderList(focusId)
   } else {
-    renderList(lastId, null, true)
+    renderList(lastId, null, true, scroll)
     const ref = lastTrigger || (returnTo?.id ? $(returnTo.id) : returnTo)
     const action = ref?.dataset.action
     const btn = lastId && action && $('list').querySelector('[data-id="' + lastId + '"] [data-action="' + action + '"]')
@@ -438,6 +481,7 @@ $('keep').onclick = () => $('discard').close()
 $('drop').onclick = () => { $('discard').close(); leaveView() }
 $('new').onclick = () => openEditor()
 function openEditor(item) {
+  quickReturn = undefined
   editing = item
   const initial = item?.source ? curatedContent(item, curatedTag) : item
   openView('edit', item?.id ? t('编辑提示词', 'Edit prompt') : t('新建提示词', 'New prompt'))
@@ -535,7 +579,8 @@ function openReader(item, withFields) {
     $('source').onclick = () => copyItem(null, item.source, $('source'), t('已复制原帖链接', 'Source link copied'))
   }
   $('preview-label').textContent = withFields ? t('复制预览', 'Preview') : t('正文', 'Prompt')
-  $('copy-preview').replaceChildren(icon('copy'), withFields ? t('复制结果', 'Copy result') : t('复制正文', 'Copy prompt'))
+  const resultLabel = quickReturn ? t('复制并返回', 'Copy & return') : t('复制结果', 'Copy result')
+  $('copy-preview').replaceChildren(icon('copy'), withFields ? resultLabel : t('复制正文', 'Copy prompt'))
   $('fields').replaceChildren()
   const inputs = []
   if (withFields) {
@@ -561,7 +606,13 @@ function openReader(item, withFields) {
 }
 $('edit-preview').onclick = () => openEditor(editing)
 $('fill').onclick = () => openReader(editing, true)
-$('copy-preview').onclick = () => copyItem(editing, $('preview').textContent, $('copy-preview'))
+$('copy-preview').onclick = () => {
+  const copied = copyItem(editing, $('preview').textContent, $('copy-preview'))
+  if (copied && quickReturn) {
+    goHome()
+    notice(t('已复制到剪贴板', 'Copied to clipboard'))
+  }
+}
 
 $('duplicate').onclick = () => {
   const { title, body, tags } = editing
@@ -689,24 +740,34 @@ $('merge').onclick = () => {
   })
 }
 
-$('search').oninput = () => renderList()
+$('search').oninput = event => { if (!composing(event)) renderList() }
+$('search').addEventListener('compositionend', () => renderList())
 $('clear').onclick = () => {
   $('search').value = ''
   renderList()
   $('search').focus()
 }
 document.addEventListener('keydown', e => {
-  if (e.isComposing || e.keyCode === 229 || document.querySelector('dialog[open]')) return
-  // Holding Enter across a view change must not submit a draft or click its next action.
-  if (e.repeat && e.key === 'Enter' && (e.target === $('title') || e.target instanceof HTMLButtonElement)) {
+  if (composing(e) || document.querySelector('dialog[open]')) return
+  if (justComposed(e)) {
+    e.preventDefault()
+    return
+  }
+  // Holding Enter across a view change must not insert a newline into a
+  // newly focused field, submit a draft or click the next action.
+  if (e.repeat && e.key === 'Enter' && (e.target === $('title') ||
+      e.target instanceof HTMLButtonElement || (e.target instanceof HTMLTextAreaElement &&
+      e.target.classList.contains('field-value')))) {
     e.preventDefault()
     return
   }
   if (e.key === 'Escape') {
+    if (e.repeat) return
     if (!closeTools() && !closePromptTools()) {
       if (view !== 'list') back()
       else if ($('search').value || activeTag) {
-        resetFilters()
+        if (!$('search').value.trim()) activeTag = ''
+        $('search').value = ''
         renderList()
         $('search').focus()
       } else return
@@ -733,14 +794,17 @@ document.addEventListener('keydown', e => {
   if (e.target !== $('search') || !visible.length) return
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault()
-    select(selected + (e.key === 'ArrowDown' ? 1 : -1), true)
+    select(Math.max(0, selected + (e.key === 'ArrowDown' ? 1 : -1)), true)
   } else if (e.key === 'Enter') {
     e.preventDefault()
-    if (e.repeat) return
-    const row = $('list').children[selected]
+    if (e.repeat || selected < 0) return
     const item = visible[selected]
-    if (e.shiftKey && fields(item.body).length) openReader(item, true)
-    else if (!e.shiftKey) copyItem(item, item.body, row.querySelector('[data-action=copy]'))
+    if (!canActivate(item)) return
+    if (fields(item.body).length) return openReader(item, true)
+    if (!e.shiftKey) {
+      const target = $('list').children[selected].querySelector('[data-action=copy]')
+      if (copyItem(item, item.body, target)) $('search').select()
+    }
   }
 })
 
@@ -755,7 +819,7 @@ async function refresh() {
     const first = !ready
     ready = true
     $('new').disabled = $('tools').disabled = false
-    if (view === 'list') renderList(null, null, !first)
+    if (view === 'list') renderList(visible[selected]?.id, null, !first)
     else if (view === 'samples') previewCurated()
     else if (view === 'import' && incoming) review(JSON.stringify(incoming))
     if (first && library.items.length) $('search').focus()
