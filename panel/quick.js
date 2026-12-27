@@ -108,8 +108,7 @@ export function createQuickAccess({ storage, items, activate, notify, onSlotsCha
     } else status(t('↑ ↓ 选择提示词', '↑ ↓ Select a prompt'))
   }
 
-  function use(id) {
-    const item = byId(id)
+  function use(item) {
     if (!item) return warn(t('未绑定有效的提示词。', 'No prompt assigned.'))
     if (dialog.open) dialog.close()
     activate(item)
@@ -125,7 +124,7 @@ export function createQuickAccess({ storage, items, activate, notify, onSlotsCha
     const text = node('span')
     text.append(node('strong', '', item.title), node('small', '', excerpt(item.body, query)))
     action.append(text)
-    action.onclick = () => use(item.id)
+    action.onclick = () => use(item)
 
     const key = shortcutFor(item.id)
     const change = button(t('设置快捷键 ', 'Set shortcut for ') + item.title + ' ' + key, key ? null : 'keys')
@@ -262,7 +261,7 @@ export function createQuickAccess({ storage, items, activate, notify, onSlotsCha
     if (e.repeat || (assigning && dialog.open)) return true
     if (!digit) open()
     else if (!slots.available || slots.busy) warn(t('快捷键暂不可用。', 'Shortcuts temporarily unavailable.'))
-    else use(slots.value[Number(digit[1]) - 1])
+    else use(byId(slots.value[Number(digit[1]) - 1]))
     return true
   }
 
@@ -308,7 +307,7 @@ export function createQuickAccess({ storage, items, activate, notify, onSlotsCha
     } else if (e.key === 'Enter' && matches[selected]) {
       e.preventDefault()
       e.stopPropagation()
-      use(matches[selected].id)
+      use(matches[selected])
     }
   }
 

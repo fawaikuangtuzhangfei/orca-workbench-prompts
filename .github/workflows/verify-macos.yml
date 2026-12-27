@@ -44,6 +44,8 @@ jobs:
           python tests/i18n.py
           python tests/quick_access.py
           python tests/continuity.py
+          python tests/concurrent_windows.py
+          python tests/freshness.py
           python tests/list_controls.py
           python tests/batches.py
           python tests/library_tools.py

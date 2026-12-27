@@ -90,7 +90,7 @@ orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.7.0 --json
 | 查看全文 | 点标题或正文摘要，Esc 返回 |
 | 整理 | 用逗号分隔标签。点图钉置顶，点铅笔编辑或删除，删除后可立即撤销 |
 | 保存 | Ctrl+Enter 或 ⌘+Enter。在填空页用相同快捷键复制结果 |
-| 备份 | 右上角 ··· → 导出 JSON 备份。换设备或卸载前请先备份 |
+| 备份 | 右上角 ··· → 导出全库 JSON 备份。文件包含筛选后未显示的提示词，请妥善保管 |
 
 复制不会打乱当前列表。下次搜索或重新加载时，置顶项保持自定顺序，普通项按最近复制排序。若系统拒绝复制，面板会选中正文，此时按 Ctrl+C 或 ⌘+C。
 
@@ -100,7 +100,8 @@ orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.7.0 --json
 - 选择 **··· → 意见反馈** 时，Orca 会尝试用浏览器打开 [GitHub 反馈表单](https://github.com/fawaikuangtuzhangfei/orca-workbench-prompts/issues/new)。链接不附带提示词、日志或工作区信息。提交后内容公开，请先隐去私人信息。
 - 在「导入提示词」中选择 UTF-8 JSON 文件或粘贴内容，检查新增数量后确认。首次恢复保留顺序和置顶。合并时标题与正文都相同的条目会跳过，同名但不同内容的条目会保留。
 - JSON 备份保留正文、标签和置顶状态。标签排序、置顶排序、紧凑视图和快捷编号是本机偏好，换设备后需要重新设置。
-- 当前库容量为 1 MiB，按紧凑 JSON 的 UTF-8 字节数计算。多个窗口可以共享更新，请避免在两个窗口同时保存同一条。
+- 当前库容量为 1 MiB，按紧凑 JSON 的 UTF-8 字节数计算。换设备或卸载前请先备份。导出时请等保存和刷新完成，导出数量以打开保存对话框时的快照为准。
+- 升级后请重新打开所有旧版面板。新版使用 Web Locks 让同一台设备上共享此库的面板依次写入。如果其他窗口已修改同一条，先复制保留草稿，再返回列表查看最新内容。若宿主不支持安全写入，插件会保留草稿并提示，无法保存时请检查 Orca 的插件隔离设置。
 - 可以把下面的内容保存为 JSON 文件试用。每个 id 为唯一正整数，nextId 大于最大的 id。也兼容缺少 version 和 tags 的旧格式。
 
 ```json
@@ -135,11 +136,23 @@ Your assigned numbers also appear in the main list. For a template launched from
 
 **Continue searching.** After a successful Enter copy in the main search box, type over the selected query or use the arrow keys to choose another result. Esc clears the query first, then the tag filter. Clear the search to drag pins. Unpinned prompts are ordered by recent copies. Use Ctrl+Enter or ⌘+Enter to save edits.
 
-**Back up and share feedback.** The sandboxed panel requests only `storage:own`. It never sends prompts, reads your clipboard in the background or accesses your projects or terminals. Export a JSON backup before switching devices or uninstalling. The 1 MiB library and backups are plain text. Custom orders, shortcuts and compact view stay on this device. **··· → Give feedback** opens a [public GitHub issue form](https://github.com/fawaikuangtuzhangfei/orca-workbench-prompts/issues/new) in your browser without attaching any data. Remove private details before posting.
+**Using multiple windows.** Reopen all older panels after updating. Web Locks serialize library writes across panels that share the same plugin storage on this device. If another window edited the same prompt, copy your draft before going back to the list. If safe writes are unavailable, the editor keeps your draft. Check Orca's plugin isolation settings.
+
+**Back up your library.** Once saves and refreshes finish, choose **··· → Export full JSON backup** before switching devices or uninstalling. The snapshot includes every prompt, even those hidden by filters. The 1 MiB library and backups are plain text. Custom orders, shortcuts and compact view stay on this device.
+
+**Privacy and feedback.** The sandboxed panel requests only `storage:own`. It never sends prompts, reads your clipboard in the background or accesses your projects or terminals. **··· → Give feedback** opens a [public GitHub issue form](https://github.com/fawaikuangtuzhangfei/orca-workbench-prompts/issues/new) in your browser without attaching any data. Remove private details before posting.
 
 ## Development
 
 The panel runs as native ES modules. There is no build step or runtime dependency. `panel/model.js` handles data and template operations. `storage.js` validates and persists snapshots. `views.js` builds DOM nodes with text content. `app.js` handles navigation, editing and host events. The curated collection lives in `examples.js`.
+
+### Library writes
+
+Route every library change, including copy recency, through `store.update(library => next, onStale)`. The transform receives the latest validated snapshot under the plugin's exclusive Web Lock. A separate read followed by a write can lose a concurrent edit even if both writers check the revision. A waiting request can time out after ten seconds. An active writer keeps the lock through publication and cleanup.
+
+The UI may learn about an external edit before the host delivers its change event. Use `onStale` to suspend use of the displayed snapshot immediately, even while a new version is still loading. Check the displayed item before copying and keep unsaved input on conflicts. Verify the revision with `store.isCurrent()` before opening the save dialog. Use a single snapshot for both the backup and its reported count.
+
+### Checks
 
 From the plugin directory, run the Orca CLI checks.
 
@@ -160,6 +173,8 @@ python tests/editor_tags.py
 python tests/i18n.py
 python tests/quick_access.py
 python tests/continuity.py
+python tests/concurrent_windows.py
+python tests/freshness.py
 python tests/list_controls.py
 python tests/batches.py
 python tests/library_tools.py

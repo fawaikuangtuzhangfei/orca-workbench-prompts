@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { emptyLibrary, mergeCurated, savePrompt, togglePin } from '../panel/model.js'
+import { emptyLibrary, mergeCurated, recordCopy, savePrompt, togglePin } from '../panel/model.js'
 import { curatedTag, examples } from '../panel/examples.js'
 import { createStore, MAX_LIBRARY_BYTES } from '../panel/storage.js'
 
@@ -142,7 +142,7 @@ test('lost acknowledgement after publishing does not delete the new parts', asyn
   assert.deepEqual(await createStore(host).read(), saved)
 })
 
-test('a change from a second panel during staging is preserved', async () => {
+test('an older writer outside the lock during staging is still detected', async () => {
   const host = fakeStorage()
   const set = host.set
   let changed = false
@@ -150,13 +150,80 @@ test('a change from a second panel during staging is preserved', async () => {
     await set(key, value)
     if (!changed && key !== 'library') {
       changed = true
-      await createStore(host).update(append('other panel'))
+      await set('library', { revision: '3-1-4-1', data: append('other panel')(emptyLibrary()) })
     }
   }
   const store = createStore(host)
   await assert.rejects(store.update(append(large)), /其他窗口/)
   assert.deepEqual(await store.read(), append('other panel')(emptyLibrary()))
   assert.equal(host.data.size, 1)
+})
+
+test('two stores preserve independent edits and copy recency, including chunked data', async () => {
+  for (const body of ['first', large]) {
+    const host = fakeStorage()
+    const a = createStore(host)
+    const b = createStore(host)
+    await a.update(lib => append('second')(append(body)(lib)))
+    const edit = (lib: Library) => savePrompt(lib, { ...lib.items[0], body: body + '!' })
+    await Promise.all([a.update(edit), b.update(lib => recordCopy(lib, 2))])
+    await Promise.all([a.update(append('third')), b.update(append('fourth'))])
+    const fresh = await createStore(host).read()
+    assert.deepEqual(fresh.items.map(item => item.id), [2, 1, 3, 4])
+    assert.deepEqual(fresh.items.map(item => item.body), ['second', body + '!', 'third', 'fourth'])
+    const head = await host.get('library') as { count?: number }
+    assert.equal(host.data.size, 1 + (head.count ?? 0))
+  }
+})
+
+test('a rejected update releases the queue for a waiting panel', async () => {
+  const host = fakeStorage()
+  const a = createStore(host)
+  const b = createStore(host)
+  await a.update(append('original'))
+  const set = host.set
+  host.set = async () => {
+    host.set = set
+    throw new Error('Simulated interrupted write')
+  }
+  await Promise.all([
+    assert.rejects(a.update(append('failed')), /保存/),
+    b.update(append('after failure'))
+  ])
+  assert.deepEqual((await a.read()).items.map(item => item.body), ['original', 'after failure'])
+})
+
+test('a reader can recover when publication retires the chunks it was about to fetch', async () => {
+  const host = fakeStorage()
+  const writer = createStore(host)
+  await writer.update(append(large))
+  const get = host.get
+  host.get = async key => {
+    const value = await get(key)
+    if (key === 'library') {
+      host.get = get
+      await writer.update(append('new generation'))
+    }
+    return value
+  }
+  const reader = createStore(host)
+  assert.deepEqual(await reader.read(), await writer.read())
+})
+
+test('an update identifies an external change even before its notification arrives', async () => {
+  const host = fakeStorage()
+  const a = createStore(host)
+  const b = createStore(host)
+  await a.update(append('initial'))
+  await b.update(append('another window'))
+  let changes = 0
+  const stale = () => { changes++ }
+  const copy = (lib: Library) => recordCopy(lib, 2)
+  assert.equal(await a.isCurrent(), false)
+  await a.update(copy, stale)
+  assert.equal(await a.isCurrent(), true)
+  await a.update(copy, stale)
+  assert.equal(changes, 1)
 })
 
 test('watch ignores own writes, observes a remote save once and unsubscribes', async () => {

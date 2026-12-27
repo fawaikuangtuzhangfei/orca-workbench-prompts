@@ -65,6 +65,10 @@ def exercise(page):
     # Keep guarding until compositionend even if a keystroke lacks isComposing.
     query.dispatch_event("keydown", {"key": "Enter"})
     query.dispatch_event("keydown", {"key": "Enter", "isComposing": True})
+    # Keep the next interactions inside the IME guard even on slow CI hosts.
+    page.evaluate(
+        "() => { const now = performance.now(); performance.now = () => now }"
+    )
     query.dispatch_event("compositionend")
     query.dispatch_event("keydown", {"key": "Enter", "keyCode": 229})
     expect(query).to_have_value("性能")
@@ -72,6 +76,8 @@ def exercise(page):
     page.get_by_role("option", name="新建「性能」").click()
     query.fill("单测")
     query.press("Enter")
+    page.evaluate("delete performance.now")
+    expect(chips.last).to_have_text("单测")
     query.fill("标签")
     expect(page.get_by_role("option", name="新建「标签」")).to_be_in_viewport(
         ratio=0.95

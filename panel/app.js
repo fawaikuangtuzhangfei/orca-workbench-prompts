@@ -59,9 +59,13 @@ async function update(key, change, after, fail = report) {
   pending.add(key)
   if (key === 'save') $('secondary').inert = true
   try {
-    const next = await store.update(change)
-    readEpoch++
+    const next = await store.update(change, () => {
+      if (readState !== 'loading') void refresh()
+    })
     library = next
+    // A successful update also loaded the library. A newer queued refresh,
+    // however, must finish before readers can rely on this snapshot.
+    if (readState === 'failed') readState = 'ready'
     syncOrders()
     after?.()
   } catch (err) {
@@ -99,20 +103,33 @@ const tagOrder = orderPreference(window.orca.storage, 'tagOrder', reconcileTags,
 const pinOrder = orderPreference(window.orca.storage, 'pinnedOrder', reconcilePins, () => {
   if (view !== 'list') return
   quick.sync()
+  redrawList()
+}, orderError)
+function redrawList() {
   const active = document.activeElement
   const row = active?.closest('.row')
   const id = row ? Number(row.getAttribute('data-id')) : visible[selected]?.id
-  renderList(id, active?.getAttribute('data-action') || null, true)
-}, orderError)
-let libraryFresh = false
+  renderList(id, row ? active.getAttribute('data-action') : null, true)
+}
+let readState = 'loading'
+function canUseLibrary() {
+  if (!store.checkingForChanges && readState === 'ready') return true
+  notice(t('提示词库正在重新读取，请稍后重试。', 'Refreshing the library. Try again in a moment.'), 'error')
+  if (readState === 'failed' && !store.checkingForChanges) void refresh()
+  return false
+}
 function canActivate(item) {
+  if (!canUseLibrary()) return false
   const current = itemById(library, item.id)
   // A copy changes recency and may recreate unchanged items. Compare the
   // rendered text, not object identity. Never defer a clipboard write.
-  if (!store.checkingForChanges && libraryFresh &&
-      current?.title === item.title && current.body === item.body) return true
-  notice(t('提示词库正在重新读取，请稍后重试。', 'Refreshing the library. Try again in a moment.'), 'error')
-  if (!store.checkingForChanges) void refresh()
+  if (current?.title === item.title && current.body === item.body) return true
+  if (view === 'list') redrawList()
+  notice(view === 'fill'
+    ? t('提示词已在别处修改或删除。请保留填写内容，再返回列表。',
+      'This prompt changed or was deleted. Keep your input before returning to the list.')
+    : t('提示词已在别处修改或删除，请从列表重新选择。',
+      'This prompt changed or was deleted. Select it again from the list.'), 'error')
   return false
 }
 const quick = createQuickAccess({
@@ -126,8 +143,8 @@ const quick = createQuickAccess({
   },
   notify: message => notice(message, 'error'),
   activate(item) {
-    if (!canActivate(item)) return
     if (fields(item.body).length) {
+      if (!canActivate(item)) return
       quickReturn = { selectedId: visible[selected]?.id, scroll: $('list').scrollTop }
       openReader(item, true)
     } else {
@@ -138,7 +155,6 @@ const quick = createQuickAccess({
 function syncOrders() {
   tagOrder.sync(allTags())
   pinOrder.sync(library.items.filter(item => item.pinned).map(item => item.id))
-  libraryFresh = true
   quick.sync()
 }
 const picker = createTagPicker(tag => {
@@ -183,13 +199,21 @@ $('list').onclick = event => {
   if (!target && (window.getSelection()?.toString() || event.target.closest('.details'))) return
   const action = target?.dataset.action || 'preview'
   if (action === 'move') return
-  const item = itemById(library, Number(row.dataset.id))
+  const id = Number(row.dataset.id)
+  const index = visible.findIndex(i => i.id === id)
+  const item = visible[index]
   if (!item) return
-  select(visible.findIndex(i => i.id === item.id))
+  select(index)
   if (action === 'copy') return copyItem(item, item.body, target)
-  if (action === 'pin') return update('pin', lib => togglePin(lib, item.id), () => {
-    renderList(item.id, 'pin')
+  if (action === 'pin') return update('pin-' + item.id, lib => {
+    // Honor the requested state even if another window already set it.
+    if (itemById(lib, item.id)?.pinned === !item.pinned) return lib
+    return togglePin(lib, item.id)
+  }, () => {
+    if (view === 'list' && document.activeElement === target) renderList(item.id, 'pin')
+    else refreshView()
   })
+  if (!canActivate(item)) return
   lastTrigger = target || row.querySelector('.row-title')
   if (action === 'edit') openEditor(item)
   else openReader(item, action === 'fill')
@@ -370,6 +394,7 @@ function renderList(focusId, action = 'copy', keepScroll = false, scroll = $('li
 }
 const timers = new WeakMap()
 function copyItem(item, text, target, message = t('已复制到剪贴板', 'Copied to clipboard')) {
+  if (item?.id && !canActivate(item)) return false
   if (!copyPlain(text)) {
     $('manual').value = text
     $('fallback').showModal()
@@ -385,7 +410,8 @@ function copyItem(item, text, target, message = t('已复制到剪贴板', 'Copi
     target.querySelector('svg')?.replaceWith(icon(symbol))
   }, 1600))
   notice(message)
-  if (item?.id) update(Symbol(), lib => recordCopy(lib, item.id), null, () => notice(t('已复制，但未能保存最近使用顺序', 'Copied, but the recent order could not be saved.'), 'error'))
+  if (item?.id) update(Symbol(), lib => recordCopy(lib, item.id), null, () =>
+    notice(t('已复制，但未能保存最近使用顺序', 'Copied, but the recent order could not be saved.'), 'error'))
   return true
 }
 $('done').onclick = () => $('fallback').close()
@@ -605,7 +631,9 @@ function openReader(item, withFields) {
   else $('copy-preview').focus()
 }
 $('edit-preview').onclick = () => openEditor(editing)
-$('fill').onclick = () => openReader(editing, true)
+$('fill').onclick = () => {
+  if (!editing.id || canActivate(editing)) openReader(editing, true)
+}
 $('copy-preview').onclick = () => {
   const copied = copyItem(editing, $('preview').textContent, $('copy-preview'))
   if (copied && quickReturn) {
@@ -667,13 +695,28 @@ const closeTools = bindMenu('tools', 'menu')
 const closePromptTools = bindMenu('prompt-tools', 'prompt-menu')
 $('help').onclick = () => openView('guide', t('使用技巧', 'Tips'))
 $('export').onclick = async () => {
+  if (!canUseLibrary()) return
+  if (pending.size) {
+    notice(t('提示词库正在保存，请稍后再导出。', 'Saving the library. Try exporting again shortly.'), 'error')
+    return
+  }
+  const snapshot = library
   try {
+    // The host may have accepted a write without delivering the event yet.
+    // Check only the head, never wait for a writer or hold a lock in a dialog.
+    if (!await store.isCurrent() || library !== snapshot || pending.size ||
+        store.checkingForChanges || readState !== 'ready') {
+      if (readState !== 'loading') void refresh()
+      notice(t('提示词库正在更新，请核对列表后重新导出。',
+        'The library is updating. Check the list and export again.'), 'error')
+      return
+    }
     const response = await window.orca.files.saveAs({
       suggestedName: 'promptkit-' + new Date().toISOString().slice(0, 10) + '.json',
       mimeType: 'application/json',
-      data: JSON.stringify(library, null, 2)
+      data: JSON.stringify(snapshot, null, 2)
     })
-    if (response.status === 'saved') notice(t(`已导出 ${library.items.length} 条提示词`, `Exported ${library.items.length}`))
+    if (response.status === 'saved') notice(t(`已导出 ${snapshot.items.length} 条提示词`, `Exported ${snapshot.items.length}`))
   } catch {
     notice(t('导出失败，请检查保存位置后重试', 'Export failed. Check the destination and try again.'), 'error')
   }
@@ -799,8 +842,10 @@ document.addEventListener('keydown', e => {
     e.preventDefault()
     if (e.repeat || selected < 0) return
     const item = visible[selected]
-    if (!canActivate(item)) return
-    if (fields(item.body).length) return openReader(item, true)
+    if (fields(item.body).length) {
+      if (canActivate(item)) openReader(item, true)
+      return
+    }
     if (!e.shiftKey) {
       const target = $('list').children[selected].querySelector('[data-action=copy]')
       if (copyItem(item, item.body, target)) $('search').select()
@@ -808,9 +853,14 @@ document.addEventListener('keydown', e => {
   }
 })
 
+function refreshView() {
+  if (view === 'list') redrawList()
+  else if (view === 'samples') previewCurated()
+  else if (view === 'import' && incoming) review(JSON.stringify(incoming))
+}
 async function refresh() {
   const seq = ++readEpoch
-  libraryFresh = false
+  readState = 'loading'
   try {
     const fresh = await store.read()
     if (seq !== readEpoch) return
@@ -818,13 +868,14 @@ async function refresh() {
     syncOrders()
     const first = !ready
     ready = true
+    readState = 'ready'
     $('new').disabled = $('tools').disabled = false
-    if (view === 'list') renderList(visible[selected]?.id, null, !first)
-    else if (view === 'samples') previewCurated()
-    else if (view === 'import' && incoming) review(JSON.stringify(incoming))
+    if (first) renderList()
+    else refreshView()
     if (first && library.items.length) $('search').focus()
   } catch (error) {
     if (seq !== readEpoch) return
+    readState = 'failed'
     if (ready) return report(error)
     show('filters', false)
     show('shortcuts', false)

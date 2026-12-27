@@ -38,14 +38,21 @@ async function readHead(storage) {
   return { revision, bytes: head.bytes, count: head.count }
 }
 
-/** @param {StorageBridge} storage */
-async function load(storage) {
+/** @param {StorageBridge} storage @param {(revision?: string) => void} [onHead] */
+async function load(storage, onHead, retry = true) {
   try {
     const head = await readHead(storage)
+    onHead?.(head?.revision)
     if (head === null) return { head, library: emptyLibrary() }
     if (head.bytes === undefined) return { head, library: validateLibrary(head.data) }
     const bytes = new Uint8Array(head.bytes)
     const parts = await Promise.all(partKeys(head).map(key => storage.get(key)))
+    // Readers don't hold up writers. A writer may have published and removed
+    // this generation between our head and part reads. Retry only that case.
+    if (retry && parts.includes(null)) {
+      const latest = await readHead(storage)
+      if (latest && latest.revision !== head.revision) return load(storage, onHead, false)
+    }
     parts.forEach((part, i) => {
       if (typeof part !== 'string') throw new Error()
       const chunk = atob(part)
@@ -109,20 +116,49 @@ async function commit(storage, previous, library, bytes) {
   return revision
 }
 
-/** @param {StorageBridge} storage */
-export function createStore(storage) {
+function createQueue() {
   let queue = Promise.resolve()
-  let pendingChecks = 0
-  /** @type {string | undefined} */
-  let seen
 
-  // Re-read inside the queue so rapid actions never replace each other's edits.
   /** @template T @param {() => Promise<T>} operation */
-  function enqueue(operation) {
+  return function enqueue(operation) {
     const result = queue.then(operation)
     queue = result.then(() => {}, () => {})
     return result
   }
+}
+
+// The CLI test runner has one JS realm. Installed panels have independent
+// realms but share the plugin's browser origin and storage partition.
+const inProcess = createQueue()
+
+/** @template T @param {() => Promise<T>} operation */
+async function withWriter(operation) {
+  if (typeof window === 'undefined') return inProcess(operation)
+  let acquired = false
+  try {
+    // Abort only a queued request. Never revoke ownership while a suspended
+    // writer might still resume and publish the head.
+    return await navigator.locks.request('promptkit-library', {
+      signal: AbortSignal.timeout(10000)
+    }, () => {
+      acquired = true
+      return operation()
+    })
+  } catch (error) {
+    if (acquired) throw error
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+      throw new Error(t('其他窗口仍在保存，请稍后重试。', 'Another window is still saving. Try again shortly.'))
+    }
+    throw new Error(t('无法安全保存，请启用 Orca 的插件隔离并重新打开面板。', 'Saving is unavailable. Enable plugin isolation in Orca and reopen the panel.'))
+  }
+}
+
+/** @param {StorageBridge} storage */
+export function createStore(storage) {
+  const enqueue = createQueue()
+  let pendingChecks = 0
+  /** @type {string | undefined} */
+  let seen
 
   function read() {
     return enqueue(async () => {
@@ -132,10 +168,22 @@ export function createStore(storage) {
     })
   }
 
-  /** @param {(library: Library) => Library} transform */
-  function update(transform) {
-    return enqueue(async () => {
-      const { head, library } = await load(storage)
+  /**
+   * @param {(library: Library) => Library} transform
+   * @param {() => void} [onStale] Mark the displayed snapshot stale immediately.
+   */
+  function update(transform, onStale) {
+    // Lock before reading so the transform always sees the previous writer's
+    // committed library, including when this update only records a copy.
+    return enqueue(() => withWriter(async () => {
+      // A different revision may be visible before its change event arrives,
+      // and before the first part of a chunked library finishes loading.
+      const { head, library } = await load(storage, revision => {
+        if (revision !== seen) onStale?.()
+      }).catch(error => {
+        onStale?.()
+        throw error
+      })
       const before = JSON.stringify(library)
       const next = validateLibrary(transform(library))
       const text = JSON.stringify(next)
@@ -144,12 +192,24 @@ export function createStore(storage) {
         if (bytes.length > MAX_LIBRARY_BYTES) {
           throw new Error(t('提示词库超过 1 MiB，请减少内容后重试。', 'The library exceeds 1 MiB. Reduce the content and try again.'))
         }
-        seen = await commit(storage, head, next, bytes)
+        seen = await commit(storage, head, next, bytes).catch(error => {
+          onStale?.()
+          throw error
+        })
       } else {
         seen = head?.revision
       }
       return next
-    })
+    }))
+  }
+
+  // Compare without advancing seen. Only accepting a complete library can
+  // acknowledge a revision, even when an export notices it first.
+  function isCurrent() {
+    pendingChecks++
+    return enqueue(async () => (await readHead(storage))?.revision === seen)
+      .catch(() => false)
+      .finally(() => { pendingChecks-- })
   }
 
   /** @param {() => void} onChange */
@@ -160,13 +220,9 @@ export function createStore(storage) {
       // Orca reports only the key, and can notify before set() resolves.
       // Shortcuts must pause immediately, including while this check waits
       // behind an earlier write or another notification in the queue.
-      pendingChecks++
-      enqueue(async () => (await readHead(storage))?.revision !== seen)
-        .catch(() => true)
-        .then(changed => {
-          pendingChecks--
-          if (active && changed) onChange()
-        })
+      isCurrent().then(current => {
+        if (active && !current) onChange()
+      })
     })
     return () => {
       active = false
@@ -174,5 +230,5 @@ export function createStore(storage) {
     }
   }
 
-  return { read, update, watch, get checkingForChanges() { return pendingChecks > 0 } }
+  return { read, update, watch, isCurrent, get checkingForChanges() { return pendingChecks > 0 } }
 }

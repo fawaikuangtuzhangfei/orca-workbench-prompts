@@ -11,6 +11,9 @@ document.addEventListener('compositionend', event => {
   ended = event.target
   endTime = performance.now()
 }, true)
+// Choosing a suggestion with the pointer starts a new interaction even
+// when the tag picker keeps focus on the same input.
+document.addEventListener('pointerdown', () => { ended = null }, true)
 document.addEventListener('focusout', event => {
   if (active === event.target) active = null
   if (ended === event.target) ended = null
