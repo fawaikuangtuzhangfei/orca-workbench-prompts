@@ -12,6 +12,9 @@ function setup(value: unknown = first) {
     listener({ key })
   }
   const host = {
+    async keys() {
+      return state.value === null ? ['library'] : ['library', key]
+    },
     async get(name: string) {
       assert.equal(name, key)
       return structuredClone(state.value)
@@ -36,7 +39,7 @@ test('move, clear and replace preserve other numbers and never write on read', a
   assert.equal(state.writes, 0)
   assert.equal(await slots.assign(7, 8), true)
   assert.deepEqual(slots.value, [null, null, 42, null, null, null, null, null, 7])
-  assert.equal(await slots.assign(10, 2), true)
+  assert.equal(await slots.assign(10, 2, 42), true)
   assert.equal(await slots.assign(10, -1), true)
   assert.deepEqual(slots.value, [null, null, null, null, null, null, null, null, 7])
   assert.deepEqual(state.value, slots.value)
@@ -88,27 +91,89 @@ test('a change arriving during the preflight read prevents a stale replacement',
     publish([55, ...first.slice(1)])
     return stale
   }
-  assert.equal(await slots.assign(12, 0), false)
+  assert.equal(await slots.assign(12, 0, 7), false)
   assert.equal(state.writes, 0)
   assert.equal(slots.value[0], 55)
+})
+
+test('an occupied number requires confirmation for the exact owner, even if the prompt is missing', async () => {
+  const { slots, state } = setup()
+  await slots.load()
+  assert.equal(await slots.assign(12, 0), false)
+  assert.equal(await slots.assign(12, 0, 99), false)
+  assert.equal(state.writes, 0)
+  assert.deepEqual(slots.value, first)
+  assert.equal(await slots.assign(12, 0, 7), true)
+  assert.equal(state.writes, 1)
+  assert.deepEqual(slots.value, [12, ...first.slice(1)])
+})
+
+test('an unrelated binding survives a move and a stale source cannot clear its new slot', async () => {
+  const { slots, state } = setup()
+  await slots.load()
+  state.value = [7, 99, ...first.slice(2)]
+  assert.equal(await slots.assign(7, 5), true)
+  assert.deepEqual(slots.value, [null, 99, 42, null, null, 7, null, null, null])
+  state.value = [null, 99, 42, 7, null, null, null, null, null]
+  assert.equal(await slots.assign(7, -1), false)
+  assert.deepEqual(slots.value, state.value)
+  assert.equal(state.writes, 1)
+  assert.equal(state.errors, 1)
+  assert.equal(await slots.assign(7, -1), true)
+  assert.deepEqual(slots.value, [null, 99, ...first.slice(2)])
+})
+
+test('an ambiguous blank read cannot replace shortcuts, even on first use', async () => {
+  for (const keys of [[], ['library', key]]) {
+    const { slots, host, state } = setup(null)
+    host.keys = async () => keys
+    await slots.load()
+    assert.equal(await slots.assign(7, 0), false)
+    assert.equal(state.writes, 0)
+  }
+  const { slots, host, state } = setup()
+  await slots.load()
+  host.get = async () => null
+  host.keys = async () => ['library']
+  assert.equal(await slots.assign(12, 0, 7), false)
+  assert.equal(state.writes, 0)
+  assert.equal(slots.available, false)
 })
 
 test('conflicts and failed writes keep known shortcuts and allow retry', async () => {
   const { state, slots, host } = setup()
   await slots.load()
   state.value = [11, ...first.slice(1)]
-  assert.equal(await slots.assign(12, 0), false)
+  assert.equal(await slots.assign(12, 0, 7), false)
   assert.equal(state.writes, 0)
   assert.equal(slots.value[0], 11)
   const set = host.set
   host.set = async () => { throw Error() }
-  assert.equal(await slots.assign(12, 0), false)
+  assert.equal(await slots.assign(12, 0, 11), false)
   assert.equal(slots.value[0], 11)
   assert.equal(state.errors, 2)
   host.set = set
-  const write = slots.assign(12, 0)
+  const write = slots.assign(12, 0, 11)
   assert.equal(slots.busy, true)
-  assert.equal(await slots.assign(13, 0), false)
+  assert.equal(await slots.assign(13, 0, 11), false)
   assert.equal(await write, true)
   assert.equal(slots.value[0], 12)
+})
+
+test('an identical assignment and a lost write reply both use the confirmed shortcuts', async () => {
+  const { slots, host, state } = setup()
+  await slots.load()
+  state.value = [7, 12, ...first.slice(2)]
+  assert.equal(await slots.assign(12, 1), true)
+  assert.equal(state.writes, 0)
+  const write = host.set
+  host.set = async (name, next) => {
+    await write(name, next)
+    throw new Error('Reply lost')
+  }
+  assert.equal(await slots.assign(10, 8), true)
+  assert.deepEqual(slots.value, [7, 12, 42, null, null, null, null, null, 10])
+  assert.deepEqual(slots.value, state.value)
+  assert.equal(state.errors, 0)
+  assert.equal(state.writes, 1)
 })

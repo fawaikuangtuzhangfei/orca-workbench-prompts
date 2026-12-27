@@ -1,6 +1,6 @@
 import { t } from './i18n.js'
 import { icon } from './icons.js'
-import { node, button } from './views.js'
+import { node, button, samePrompt, inView } from './views.js'
 import { emptyLibrary, filterItems, rankMatches, excerpt, fields } from './model.js'
 import { quickSlots } from './quick-slots.js'
 import { createBatch } from './batch.js'
@@ -62,6 +62,7 @@ export function createQuickAccess({ storage, items, activate, notify, onSlotsCha
 
   /** @type {Prompt[]} */
   let matches = []
+  let displayedSlots
   let selected = -1, assigning = 0, confirming = -1
   const slots = quickSlots(storage, () => {
     onSlotsChange?.()
@@ -114,6 +115,13 @@ export function createQuickAccess({ storage, items, activate, notify, onSlotsCha
     activate(item)
   }
 
+  function canClick(event, button) {
+    if (event.detail || inView(results, button)) return true
+    select(-1)
+    input.focus()
+    return false
+  }
+
   function rowFor(item, index, query) {
     const row = node('div', 'quick-row')
     row.dataset.id = item.id
@@ -124,15 +132,15 @@ export function createQuickAccess({ storage, items, activate, notify, onSlotsCha
     const text = node('span')
     text.append(node('strong', '', item.title), node('small', '', excerpt(item.body, query)))
     action.append(text)
-    action.onclick = () => use(item)
+    action.onclick = event => { if (canClick(event, action)) use(item) }
 
     const key = shortcutFor(item.id)
     const change = button(t('设置快捷键 ', 'Set shortcut for ') + item.title + ' ' + key, key ? null : 'keys')
     change.className = 'quick-assign'
     change.tabIndex = -1
     if (key) change.append(node('kbd', '', key))
-    change.onclick = () => {
-      if (slots.busy) return
+    change.onclick = event => {
+      if (!canClick(event, change) || slots.busy) return
       if (!slots.available) return void slots.load()
       select(index)
       showSlots(item)
@@ -141,7 +149,9 @@ export function createQuickAccess({ storage, items, activate, notify, onSlotsCha
     return row
   }
 
-  function showResults(keepId = 0) {
+  function showResults(keepId = 0, passive = false) {
+    const top = results.scrollTop
+    displayedSlots = null
     assigning = 0
     confirming = -1
     back.hidden = choices.hidden = clear.hidden = label.hidden = replace.hidden = true
@@ -163,20 +173,43 @@ export function createQuickAccess({ storage, items, activate, notify, onSlotsCha
         : t('先添加一条提示词', 'Add a prompt to get started')))
     }
     // A disappeared selection must not silently activate its successor.
-    select(matches.length ? index : -1, !!keepId)
+    if (passive) batch.restore(top)
+    select(matches.length ? index : -1, !!keepId && !passive)
   }
 
-  async function save(index) {
+  function returnFromSlots() {
+    // The prompt picked from the results can change while the user is
+    // assigning a number or waiting for a save. Check the original text.
+    const previous = matches[selected]
+    showResults(assigning)
+    input.focus()
+    if (samePrompt(previous, matches[selected])) return true
+    select(-1)
+    return false
+  }
+
+  async function save(index, confirmedOwner = null) {
     const id = assigning
     if (slots.busy || !byId(id)) return
-    if (await slots.assign(id, index) && dialog.open && id === assigning) {
-      showResults(id)
-      input.focus()
-      status(index < 0 ? t('已移除快捷键', 'Shortcut removed') : t('已设置 ', 'Assigned ') + shortcut(index + 1))
+    if (await slots.assign(id, index, confirmedOwner) && dialog.open && id === assigning) {
+      const saved = index < 0 ? t('已移除快捷键', 'Shortcut removed') : t('已设置 ', 'Assigned ') + shortcut(index + 1)
+      status(returnFromSlots() ? saved : saved + t('，提示词已变更，请重新选择。', '. Prompt changed. Choose again.'))
     }
   }
 
-  function showSlots(item) {
+  function slotOwners() {
+    const all = items()
+    // The binding can arrive before a library refresh, or survive a delete.
+    // A missing title never makes a bound number available.
+    return slots.value.map(id => id && { id, prompt: all.find(entry => entry.id === id) })
+  }
+
+  function sameOwner(a, b) {
+    return a?.id === b?.id && (a?.prompt === b?.prompt || samePrompt(a?.prompt, b?.prompt))
+  }
+
+  function showSlots(item, owners = slotOwners()) {
+    displayedSlots = { item, owners }
     assigning = item.id
     confirming = -1
     search.hidden = results.hidden = replace.hidden = true
@@ -185,26 +218,28 @@ export function createQuickAccess({ storage, items, activate, notify, onSlotsCha
     label.textContent = label.title = item.title
     const current = slots.value.indexOf(item.id)
     clear.hidden = current < 0
-    const all = items()
-    const keys = slots.value.map((id, i) => {
-      const owner = id && all.find(entry => entry.id === id)
+    const keys = owners.map((owner, i) => {
       const key = shortcut(i + 1)
-      const text = owner?.title || t('空闲', 'Available')
+      const text = owner ? owner.prompt?.title ?? t('已占用（提示词暂不可用）', 'In use (prompt unavailable)') :
+        t('空闲', 'Available')
       const option = button(key + ' · ' + text, null)
       option.dataset.slot = String(i + 1)
       option.setAttribute('aria-pressed', String(i === current))
       option.append(node('kbd', '', key), node('span', owner ? '' : 'free', text))
       if (i === current) option.append(icon('check'))
-      option.onclick = () => {
+      option.onclick = event => {
+        if (!event.detail && !inView(choices, option)) return back.focus()
         if (slots.busy) return
         if (i === current) return goBack()
         if (!owner) return save(i)
         confirming = i
         clear.hidden = choices.hidden = true
         replace.hidden = false
-        label.textContent = t(`用「${item.title}」替换「${owner.title}」？`, `Replace “${owner.title}” with “${item.title}”?`)
+        const name = owner.prompt?.title
+        label.textContent = name ? t(`用「${item.title}」替换「${name}」？`, `Replace “${name}” with “${item.title}”?`) :
+          t(`原提示词暂不可用。将此编号改为「${item.title}」？`, `Original prompt unavailable. Assign “${item.title}” instead?`)
         heading.textContent = key
-        status(t('仅更改快捷键，保留两条提示词。', 'Both prompts stay in your library.'))
+        status(t('仅更改快捷键，不删除提示词。', 'Only the shortcut changes. No prompts are deleted.'))
         replace.focus()
       }
       return option
@@ -217,21 +252,44 @@ export function createQuickAccess({ storage, items, activate, notify, onSlotsCha
   function goBack() {
     const item = byId(assigning)
     if (confirming >= 0 && item) return showSlots(item)
-    showResults(assigning)
-    input.focus()
+    returnFromSlots()
   }
 
   function sync() {
     if (!dialog.open) return
+    const active = document.activeElement
     const item = byId(assigning)
     if (item) {
-      showSlots(item)
-      // A different panel may have just replaced the number under Enter.
-      back.focus()
+      const owners = slotOwners()
+      const unchanged = samePrompt(item, displayedSlots.item)
+      const previous = displayedSlots.owners
+      // Unrelated saves must not move focus out of a numbered choice or
+      // cancel a confirmation. A changed target does need a fresh choice.
+      if (unchanged && owners.every((owner, i) => sameOwner(owner, previous[i]))) return
+      const index = Number(active?.getAttribute('data-slot')) - 1
+      const keep = unchanged && index >= 0 && sameOwner(owners[index], previous[index])
+      showSlots(item, owners)
+      const target = choices.children[index]
+      if (active === close) close.focus()
+      else if (keep && target instanceof HTMLElement) target.focus()
+      else back.focus()
       return
     }
-    showResults(assigning || matches[selected]?.id || -1)
-    input.focus()
+    if (assigning) {
+      // The prompt being assigned has disappeared.
+      showResults(-1)
+      if (active !== close) input.focus()
+      return
+    }
+    const row = active?.closest('.quick-row')
+    const previous = row ? matches.find(prompt => prompt.id === Number(row.getAttribute('data-id'))) : matches[selected]
+    showResults(previous?.id ?? -1, true)
+    const selector = active?.classList.contains('quick-assign') ? '.quick-assign' : '.quick-use'
+    const target = results.children[selected]?.querySelector(selector)
+    if (!samePrompt(previous, matches[selected]) || !inView(results, target)) {
+      select(-1)
+      if (row) input.focus()
+    } else if (row && target instanceof HTMLElement) target.focus({ preventScroll: true })
   }
 
   function open() {
@@ -270,11 +328,14 @@ export function createQuickAccess({ storage, items, activate, notify, onSlotsCha
   close.onclick = () => dialog.close()
   back.onclick = goBack
   clear.onclick = () => save(-1)
-  replace.onclick = () => save(confirming)
+  replace.onclick = () => {
+    if (confirming >= 0) save(confirming, displayedSlots.owners[confirming].id)
+  }
   // Let Escape cancel a candidate without also dismissing the native dialog.
   dialog.oncancel = event => { if (composing(event)) event.preventDefault() }
   dialog.onclose = () => {
     if (dialog.open) return
+    displayedSlots = null
     matches = []
     batch.clear()
     results.replaceChildren()
@@ -307,6 +368,7 @@ export function createQuickAccess({ storage, items, activate, notify, onSlotsCha
     } else if (e.key === 'Enter' && matches[selected]) {
       e.preventDefault()
       e.stopPropagation()
+      if (!inView(results, results.children[selected]?.querySelector('.quick-use'))) return select(-1)
       use(matches[selected])
     }
   }

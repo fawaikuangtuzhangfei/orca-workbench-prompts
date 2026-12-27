@@ -129,9 +129,21 @@
     <div id="tag-options"></div>
     <div id="tag-tip" role="status"></div>
   </dialog>
+  <dialog id="recover" aria-labelledby="recover-title" aria-describedby="recover-help">
+    <h2 id="recover-title" data-en="Clear old temporary data?">清理旧版临时数据？</h2>
+    <p id="recover-help" data-en="The save failed. Temporary data may be using up space. Close all other PromptKit panels first so cleanup cannot interrupt an older version’s save. Your library will stay intact. Retry the save after cleanup.">保存失败，旧版临时数据可能占用了空间。请先关闭其他 PromptKit 面板，以免中断旧版的保存。清理会保留当前提示词库，完成后请重试保存。</p>
+    <div class="buttons">
+      <button id="recover-cancel" autofocus data-en="Cancel">取消</button>
+      <button id="recover-clear" class="danger" data-en="Closed, clear">已关闭，清理</button>
+    </div>
+  </dialog>
   <dialog id="discard"><h2 data-en="Discard unsaved changes?">放弃未保存的修改？</h2><div class="buttons"><button id="keep" data-en="Keep editing">继续编辑</button><button id="drop" class="danger" data-en="Discard">放弃修改</button></div></dialog>
   <dialog id="fallback"><h2 data-en="Copy manually">请手动复制</h2><p><span data-en="Text selected. Press">已选中内容，请按</span> <kbd id="copy-keys"></kbd><span data-en=".">。</span></p><textarea aria-label="待复制的内容" data-en-aria-label="Text to copy" id="manual" readonly rows="7"></textarea><div class="buttons"><button id="done" class="primary" data-en="Done">完成</button></div></dialog>
-  <div id="notice" hidden role="status" aria-live="polite"><span></span><button id="undo" hidden data-en="Undo">撤销</button></div>
+  <div id="notice" hidden role="status" aria-live="polite">
+    <span></span>
+    <button id="undo" hidden data-en="Undo">撤销</button>
+    <button id="dismiss-undo" hidden data-icon="close" title="放弃撤销" data-en-title="Dismiss undo" aria-label="放弃撤销" data-en-aria-label="Dismiss undo"></button>
+  </div>
   <script type="module" src="./app.js"></script>
 </body>
 </html>

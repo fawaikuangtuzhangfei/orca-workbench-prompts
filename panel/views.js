@@ -11,7 +11,7 @@ import { t } from './i18n.js'
  * @param {'body'|'manual'|'import-json'} id
  * @returns {HTMLTextAreaElement} */
 /** @overload
- * @param {'tag-picker'|'discard'|'fallback'} id
+ * @param {'tag-picker'|'discard'|'fallback'|'recover'} id
  * @returns {HTMLDialogElement} */
 /** @overload
  * @param {'editor'} id
@@ -25,6 +25,23 @@ import { t } from './i18n.js'
 /** @param {string} id */
 export function byId(id) {
   return document.getElementById(id)
+}
+
+// A passive redraw may move the same ID offscreen or change its contents.
+// Keyboard actions must still target the visible prompt the user chose.
+/** @param {import('./model.js').Prompt | undefined} before
+ * @param {import('./model.js').Prompt | undefined} after */
+export function samePrompt(before, after) {
+  return !!before && before.id === after?.id && before.title === after.title && before.body === after.body
+}
+
+/** @param {HTMLElement} list @param {Element | null} target */
+export function inView(list, target) {
+  if (!target) return false
+  const bounds = list.getBoundingClientRect()
+  const box = target.getBoundingClientRect()
+  const center = (box.top + box.bottom) / 2
+  return box.height > 0 && center >= bounds.top && center <= bounds.bottom
 }
 
 export function node(tag, cls = '', text = '') {

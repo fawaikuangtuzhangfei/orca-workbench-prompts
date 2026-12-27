@@ -1,4 +1,6 @@
 import { t } from './i18n.js'
+import { preferenceReader } from './preference.js'
+import { withWriter } from './storage.js'
 
 const KEY = 'quickSlots'
 
@@ -18,20 +20,30 @@ function decode(saved) {
 }
 
 /**
- * @param {Pick<import('./storage.js').StorageBridge, 'get'|'set'|'onDidChange'>} storage
+ * @param {import('./preference.js').PreferenceStorage} storage
  * @param {() => void} changed
  * @param {(message: string) => void} report
  */
 export function quickSlots(storage, changed, report) {
+  const read = preferenceReader(storage, KEY)
   let value = decode(null)
-  let epoch = 0, reading = false, saving = false, available = false
+  let epoch = 0, reading = false, phase = 'idle', available = false
+  let latest = Promise.resolve()
 
-  async function load() {
+  function load() {
     const token = ++epoch
+    const request = refresh(token)
+    if (token === epoch) latest = request
+    return request
+  }
+
+  /** @param {number} token */
+  async function refresh(token) {
     reading = true
     try {
-      const next = decode(await storage.get(KEY))
+      const next = decode(await read())
       if (token !== epoch) return
+      if (available && next.every((entry, i) => value[i] === entry)) return
       value = next
       available = true
       changed()
@@ -49,40 +61,69 @@ export function quickSlots(storage, changed, report) {
   storage.onDidChange(({ key }) => {
     // Orca can echo a write before it resolves. A final read follows every write.
     if (key !== KEY) return
-    if (saving) epoch++
+    if (phase === 'writing') epoch++
     else void load()
   })
 
-  /** @param {number} id @param {number} index -1 clears the assignment. */
-  async function assign(id, index) {
-    if (reading || saving || !available || !Number.isInteger(index) || index < -1 || index >= value.length) return false
-    const started = epoch
-    saving = true
+  /** @param {number} id @param {number} index -1 clears the assignment.
+   * @param {number | null} [confirmedOwner] The exact ID shown in a replacement confirmation. */
+  async function assign(id, index, confirmedOwner = null) {
+    if (reading || phase !== 'idle' || !available || !Number.isInteger(index) || index < -1 || index >= value.length) return false
+    if (!Number.isSafeInteger(id) || id <= 0) return false
+    const before = value
+    // Even an unavailable prompt owns its number until explicitly replaced.
+    if (index >= 0 && before[index] !== id && before[index] !== confirmedOwner) {
+      report(t('此编号已被占用，请确认替换。', 'This shortcut is in use. Confirm the replacement.'))
+      return false
+    }
+    phase = 'writing'
+    let attempted = false
+    const conflict = t('快捷键已在别处更改，请重新选择。', 'Shortcuts changed elsewhere. Choose again.')
     let issue = ''
     try {
-      // Do not silently replace an assignment edited from another panel.
-      const current = decode(await storage.get(KEY))
-      if (epoch !== started || current.some((entry, i) => entry !== value[i])) {
-        issue = t('快捷键已在别处更改，请重新选择。', 'Shortcuts changed elsewhere. Choose again.')
-      } else {
+      await withWriter(async () => {
+        // Read after acquiring the lock. Other numbers may have changed
+        // while waiting, but the source and destination must still agree.
+        let started = epoch
+        let current = decode(await read(true))
+        if (epoch !== started) {
+          started = epoch
+          current = decode(await read(true))
+        }
+        if (started === epoch && current.indexOf(id) === index) return
+        if (started !== epoch || current.indexOf(id) !== before.indexOf(id) ||
+            (index >= 0 && current[index] !== before[index])) {
+          issue = conflict
+          return
+        }
         const next = current.map(entry => entry === id ? null : entry)
         if (index !== -1) next[index] = id
+        attempted = true
         await storage.set(KEY, next)
-      }
+      }, 'promptkit-' + KEY)
     } catch {
       issue = t('无法保存快捷键，请重试。', 'Could not save the shortcut. Try again.')
     } finally {
-      saving = false
-      await load()
+      phase = 'checking'
+      try {
+        // A delayed notification can supersede this read. Wait for the
+        // winning refresh before announcing success or a conflict.
+        await load()
+        while (reading) await latest
+      } finally {
+        phase = 'idle'
+      }
     }
-    if (issue) report(issue)
-    return !issue && available && !reading && value.indexOf(id) === index
+    // Prefer the confirmed result if the host committed but lost the reply.
+    if (available && value.indexOf(id) === index && (!issue || attempted)) return true
+    if (available) report(issue || conflict)
+    return false
   }
 
   return {
     load, assign,
     get value() { return value },
     get available() { return available },
-    get busy() { return reading || saving }
+    get busy() { return reading || phase !== 'idle' }
   }
 }

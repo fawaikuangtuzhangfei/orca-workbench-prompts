@@ -1,6 +1,6 @@
 import { emptyLibrary, savePrompt, togglePin, recordCopy, deletePrompt, restorePrompt,
   filterItems, rankMatches, fields, fill, curatedContent, mergeCurated, mergeLibrary, parseImport } from './model.js'
-import { createStore, MAX_LIBRARY_BYTES } from './storage.js'
+import { createStore, LegacyPartsError, UnconfirmedSave, MAX_LIBRARY_BYTES } from './storage.js'
 import { moveVisible, orderPinned, reconcilePins, reconcileTags, restoreSlot } from './order.js'
 import { orderPreference } from './preference.js'
 import { enableReorder } from './reorder.js'
@@ -8,7 +8,7 @@ import { createTagPicker } from './tag-picker.js'
 import { createEditorTags } from './editor-tags.js'
 import { icon } from './icons.js'
 import { copyPlain } from './clipboard.js'
-import { byId as $, node, button, promptRow, emptyState, sampleRow,
+import { byId as $, node, button, promptRow, emptyState, sampleRow, samePrompt, inView,
   setRowShortcut, showSearchHint } from './views.js'
 import { composing, justComposed } from './composition.js'
 import { createBatch } from './batch.js'
@@ -28,23 +28,67 @@ const store = createStore(window.orca.storage)
 let library = emptyLibrary()
 let activeTag = '', selected = 0, visible = [], ready = false
 let view = 'list', editing, originalDraft, incoming, removed
-let returnTo, lastTrigger, noticeTimer, readEpoch = 0
+let returnTo, lastTrigger, noticeTimer, undoTimer, readEpoch = 0
+let alertText = '', alertType = 'info', failedOrder
 let compact = false, sampleReturn
-/** @type {{ selectedId?: number, scroll: number } | undefined} */
+/** @type {ReturnType<typeof listTarget> | undefined} */
 let quickReturn
 const rows = createBatch($('list'))
 const pending = new Set()
 
+// A transient status (including a background error) must never consume the
+// user's undo action. Keep the deletion and its deadline separate.
+function renderNotice() {
+  const undo = view === 'list' ? removed : null
+  const waiting = undo?.state === 'waiting'
+  const retry = undo?.state === 'retry'
+  $('notice').className = alertType
+  $('notice').classList.toggle('undo', !!undo)
+  $('notice').querySelector('span').textContent = alertText || (undo ? t('已删除提示词', 'Prompt deleted') : '')
+  $('undo').setAttribute('aria-disabled', String(waiting))
+  const action = alertText ? t('撤销删除', 'Undo delete') : t('撤销', 'Undo')
+  $('undo').textContent = waiting ? t('恢复中…', 'Restoring…') : retry ? t('重试撤销', 'Retry undo') : action
+  show('undo', !!undo)
+  show('dismiss-undo', retry)
+  show('notice', !!alertText || !!undo)
+}
 function notice(message = '', type = 'info') {
   clearTimeout(noticeTimer)
-  $('notice').className = type
-  $('notice').querySelector('span').textContent = message
-  show('undo', type === 'undo')
-  show('notice', !!message)
-  if (message) noticeTimer = setTimeout(() => show('notice', false), type === 'info' ? 2200 : 8000)
+  failedOrder = undefined
+  alertText = message
+  alertType = type
+  renderNotice()
+  if (message) noticeTimer = setTimeout(() => notice(), type === 'info' ? 2200 : 8000)
+}
+function dismissUndo() {
+  removed = null
+  renderNotice()
+}
+$('dismiss-undo').onclick = dismissUndo
+function offerUndo(deleted) {
+  clearTimeout(undoTimer)
+  removed = deleted
+  renderNotice()
+  undoTimer = setTimeout(dismissUndo, 8000)
 }
 function report(error) {
+  if (error instanceof LegacyPartsError) return offerCleanup(error)
   notice(error.message || t('操作失败，请重试', 'Something went wrong. Try again.'), 'error')
+}
+function offerCleanup(error) {
+  const dialog = $('recover')
+  if (dialog.open) return
+  $('recover-cancel').onclick = () => dialog.close()
+  $('recover-clear').onclick = async () => {
+    dialog.close()
+    try {
+      await store.clearLegacyParts(error)
+      notice(t('已清理临时数据，请重试保存。', 'Temporary data cleared. Retry your save.'))
+    } catch (err) {
+      report(err)
+    }
+  }
+  dialog.showModal()
 }
 const itemById = (lib, id) => lib.items.find(i => i.id === id)
 function ensureFresh(lib, item) {
@@ -54,14 +98,18 @@ function ensureFresh(lib, item) {
     throw new Error(t('这条提示词已在别处修改。请先保留草稿，再返回列表。', 'This prompt changed in another window. Copy your draft before returning to the list.'))
   }
 }
-async function update(key, change, after, fail = report) {
+async function update(key, change, after, fail = report, lockPins = false) {
   if (pending.has(key)) return
   pending.add(key)
   if (key === 'save') $('secondary').inert = true
   try {
-    const next = await store.update(change, () => {
+    const onStale = () => {
       if (readState !== 'loading') void refresh()
-    })
+    }
+    const next = lockPins
+      ? await pinOrder.withOrder((getOrder, stage) =>
+        store.update((lib, revision) => change(lib, revision, getOrder, stage), onStale))
+      : await store.update(change, onStale)
     library = next
     // A successful update also loaded the library. A newer queued refresh,
     // however, must finish before readers can rely on this snapshot.
@@ -83,33 +131,48 @@ function allTags() {
   return [...tags.values()]
 }
 
-function orderError() {
-  const message = t('无法保存排序，请重新调整后重试', 'Could not save this order. Try moving the item again.')
-  if ($('tag-picker').open) {
+function orderError(order, message = t('无法保存排序，请重新调整后重试', 'Could not save this order. Try moving the item again.')) {
+  if (order === tagOrder && $('tag-picker').open) {
     $('tag-tip').classList.add('danger')
     $('tag-tip').textContent = message
   }
-  if (!$('notice').hidden && !$('undo').hidden) {
-    notice(t('已删除提示词。', 'Prompt deleted. ') + message, 'undo')
-    $('notice').classList.add('error')
-  } else notice(message, 'error')
+  notice(message, 'error')
+  failedOrder = order
+}
+function moveOrder(order, next) {
+  if (failedOrder === order) notice()
+  order.set(next)
 }
 function renderTags() {
   const tags = tagOrder.value
   activeTag = tags.find(tag => tag.toLowerCase() === activeTag.toLowerCase()) ?? ''
   picker.render(tags, activeTag)
 }
-const tagOrder = orderPreference(window.orca.storage, 'tagOrder', reconcileTags, renderTags, orderError)
+const tagOrder = orderPreference(window.orca.storage, 'tagOrder', reconcileTags, renderTags,
+  message => orderError(tagOrder, message), store.isCurrent)
 const pinOrder = orderPreference(window.orca.storage, 'pinnedOrder', reconcilePins, () => {
   if (view !== 'list') return
   quick.sync()
   redrawList()
-}, orderError)
-function redrawList() {
+}, message => orderError(pinOrder, message), store.isCurrent)
+function listTarget() {
   const active = document.activeElement
   const row = active?.closest('.row')
-  const id = row ? Number(row.getAttribute('data-id')) : visible[selected]?.id
-  renderList(id, row ? active.getAttribute('data-action') : null, true)
+  // Tab can move focus to a different row without changing search selection.
+  const item = row ? visible.find(entry => entry.id === Number(row.getAttribute('data-id'))) : visible[selected]
+  const action = row && active.getAttribute('data-action')
+  return { item, action, scroll: $('list').scrollTop }
+}
+function redrawList({ item: previous, action, scroll } = listTarget()) {
+  renderList(previous?.id ?? -1, null, true, scroll)
+  const list = $('list')
+  const current = visible[selected]
+  const button = list.children[selected]?.querySelector('[data-action=' + (action || 'preview') + ']')
+  if (!samePrompt(previous, current) || !inView(list, button) ||
+      (action === 'pin' && previous.pinned !== current.pinned)) {
+    select(-1)
+    if (action) $('search').focus({ preventScroll: true })
+  } else if (action && button instanceof HTMLElement) button.focus({ preventScroll: true })
 }
 let readState = 'loading'
 function canUseLibrary() {
@@ -123,7 +186,7 @@ function canActivate(item) {
   const current = itemById(library, item.id)
   // A copy changes recency and may recreate unchanged items. Compare the
   // rendered text, not object identity. Never defer a clipboard write.
-  if (current?.title === item.title && current.body === item.body) return true
+  if (samePrompt(item, current)) return true
   if (view === 'list') redrawList()
   notice(view === 'fill'
     ? t('提示词已在别处修改或删除。请保留填写内容，再返回列表。',
@@ -145,16 +208,17 @@ const quick = createQuickAccess({
   activate(item) {
     if (fields(item.body).length) {
       if (!canActivate(item)) return
-      quickReturn = { selectedId: visible[selected]?.id, scroll: $('list').scrollTop }
+      quickReturn = listTarget()
       openReader(item, true)
     } else {
       copyItem(item, item.body, $('quick'), t('已复制「' + item.title + '」', 'Copied “' + item.title + '”'))
     }
   }
 })
+const pinnedIds = lib => lib.items.filter(item => item.pinned).map(item => item.id)
 function syncOrders() {
   tagOrder.sync(allTags())
-  pinOrder.sync(library.items.filter(item => item.pinned).map(item => item.id))
+  pinOrder.sync(pinnedIds(library))
   quick.sync()
 }
 const picker = createTagPicker(tag => {
@@ -162,7 +226,7 @@ const picker = createTagPicker(tag => {
   renderList()
   focusActiveTag()
 }, next => {
-  tagOrder.set(next)
+  moveOrder(tagOrder, next)
   renderTags()
 })
 function focusActiveTag() {
@@ -186,7 +250,7 @@ const cancelPinDrag = enableReorder($('list'), '.row:has([data-action=move])', (
   const ids = visible.filter(item => item.pinned).map(item => item.id)
   const next = moveVisible(pinOrder.value, ids, from, to)
   if (next === pinOrder.value) return
-  pinOrder.set(next)
+  moveOrder(pinOrder, next)
   renderList(ids[from], 'move', true)
   document.activeElement.scrollIntoView({ block: 'nearest' })
 })
@@ -197,6 +261,11 @@ $('list').onclick = event => {
   if (!(row instanceof HTMLElement)) return
   const target = event.target.closest('button')
   if (!target && (window.getSelection()?.toString() || event.target.closest('.details'))) return
+  if (!event.detail && target && !inView($('list'), target)) {
+    select(-1)
+    $('search').focus()
+    return
+  }
   const action = target?.dataset.action || 'preview'
   if (action === 'move') return
   const id = Number(row.dataset.id)
@@ -223,9 +292,9 @@ function select(index, scroll = false) {
   const list = $('list')
   selected = visible.length ? Math.min(index, visible.length - 1) : index
   showSearchHint(visible[selected], !!$('search').value.trim(), !!activeTag, visible.length > 0)
+  list.querySelector('.selected')?.classList.remove('selected')
   if (selected < 0 || !visible.length) return
   rows.ensure(selected + 1)
-  list.querySelector('.selected')?.classList.remove('selected')
   const row = list.children[selected]
   row.classList.add('selected')
   if (scroll) row.scrollIntoView({ block: 'nearest' })
@@ -419,11 +488,11 @@ $('fallback').onclose = () => { $('manual').value = '' }
 
 function openView(next, heading) {
   cancelPinDrag()
-  notice()
   if (view === 'list' && next !== 'list') {
     returnTo = $('menu').contains(document.activeElement) ? $('tools') : document.activeElement
   }
   view = next
+  notice()
   show('library', next === 'list')
   show('secondary', next !== 'list')
   $('heading').textContent = heading || ''
@@ -449,6 +518,7 @@ function openView(next, heading) {
   $('back').focus({ preventScroll: true })
 }
 function clearDraft() {
+  uncertainDraft = null
   $('fields').replaceChildren()
   $('preview').replaceChildren()
   $('editor').reset()
@@ -458,8 +528,9 @@ function clearDraft() {
 function goHome(focusId) {
   // A copy has no id. Restore its source row on cancel, even after a list refresh.
   const source = lastTrigger?.closest('.row')
-  const lastId = quickReturn ? quickReturn.selectedId : editing?.id ?? (source && Number(source.dataset.id))
-  const scroll = quickReturn?.scroll
+  const lastItem = editing
+  const lastId = lastItem?.id ?? (source && Number(source.dataset.id))
+  const origin = quickReturn
   quickReturn = undefined
   fileEpoch++
   sampleReturn = null
@@ -471,9 +542,15 @@ function goHome(focusId) {
   if (focusId != null) {
     if (!filterItems(library, $('search').value, activeTag).some(i => i.id === focusId)) resetFilters()
     renderList(focusId)
+  } else if (origin) {
+    redrawList(origin)
+    if (!origin.action) (returnTo?.offsetWidth ? returnTo : $('search')).focus({ preventScroll: true })
   } else {
-    renderList(lastId, null, true, scroll)
+    renderList(lastId, null, true)
     const ref = lastTrigger || (returnTo?.id ? $(returnTo.id) : returnTo)
+    // If a template became plain text while filling it, Enter would now copy.
+    const current = visible[selected]
+    if (ref === $('search') && current && !samePrompt(lastItem, current) && !fields(current.body).length) select(-1)
     const action = ref?.dataset.action
     const btn = lastId && action && $('list').querySelector('[data-id="' + lastId + '"] [data-action="' + action + '"]')
     const sample = ref?.classList.contains('sample') && [...$('list').querySelectorAll('.sample')].find(el => el.getAttribute('title') === ref.title)
@@ -507,6 +584,7 @@ $('keep').onclick = () => $('discard').close()
 $('drop').onclick = () => { $('discard').close(); leaveView() }
 $('new').onclick = () => openEditor()
 function openEditor(item) {
+  uncertainDraft = null
   quickReturn = undefined
   editing = item
   const initial = item?.source ? curatedContent(item, curatedTag) : item
@@ -536,13 +614,33 @@ $('editor').addEventListener('invalid', event => {
   field.focus()
   notice(missingTitle ? t('请填写标题', 'Enter a title.') : t('请填写正文', 'Enter the prompt text.'), 'error')
 }, true)
+// Retry only against the exact previous head. If our candidate was
+// published, finish its original UI action without applying it twice.
+let uncertainDraft
+function submitEditor(action, change, after) {
+  const values = draft()
+  let finish = after
+  update('save', (lib, revision, order) => {
+    const prior = uncertainDraft
+    if (!prior || revision === prior.error.previous) return change(lib, order)
+    if (revision === prior.error.revision && action === prior.action &&
+        values.every((value, i) => value === prior.values[i]) && !editorTags.pending()) {
+      finish = prior.after
+      return lib
+    }
+    throw new Error(t('保存结果已变更。请先复制草稿，再返回列表核对。', 'The library changed. Copy your draft and return to the list to check the result.'))
+  }, () => finish(), error => {
+    if (error instanceof UnconfirmedSave) uncertainDraft = { error, action, values, after }
+    report(error)
+  }, action === 'delete')
+}
 $('editor').onsubmit = e => {
   e.preventDefault()
   if (!editorTags.validate()) return
   if (editing?.source && !draftChanged()) {
     const sample = editing
     let result
-    return update('save', lib => {
+    return submitEditor('curated', lib => {
       result = mergeCurated(lib, [sample], curatedTag)
       return result.library
     }, () => {
@@ -559,7 +657,7 @@ $('editor').onsubmit = e => {
     tags: editorTags.currentTags()
   }
   let focus
-  update('save', lib => {
+  submitEditor('save', lib => {
     if (original) ensureFresh(lib, original)
     focus = original?.id ?? lib.nextId
     return savePrompt(lib, { id: original?.id, ...content })
@@ -572,26 +670,61 @@ $('remove').onclick = () => {
   }
   const item = editing
   let deleted
-  update('save', lib => {
+  submitEditor('delete', async (lib, getOrder) => {
     ensureFresh(lib, item)
     // Another panel may have pinned or reordered the entry since editing began.
     const index = lib.items.findIndex(i => i.id === item.id)
-    deleted = { item: lib.items[index], index, pinSlot: pinOrder.value.indexOf(item.id) }
+    const pinSlot = lib.items[index].pinned ? reconcilePins(await getOrder(), pinnedIds(lib)).indexOf(item.id) : -1
+    deleted = { item: lib.items[index], index, pinSlot, state: 'available' }
     return deletePrompt(lib, item.id)
   }, () => {
-    removed = deleted
     goHome()
-    notice(t('已删除提示词', 'Prompt deleted'), 'undo')
+    offerUndo(deleted)
   })
 }
 $('undo').onclick = () => {
-  const { item, index, pinSlot } = removed
-  update('undo', lib => restorePrompt(lib, item, index), () => {
-    if (item.pinned && pinSlot >= 0) pinOrder.set(restoreSlot(pinOrder.value, item.id, pinSlot))
+  if (!removed || pending.has('undo')) return
+  clearTimeout(undoTimer)
+  const deleted = removed
+  const { item, index, pinSlot } = deleted
+  deleted.state = 'waiting'
+  notice()
+  update('undo', async (lib, revision, getOrder, stage) => {
+    // An earlier attempt may have committed, then been deleted again in
+    // another panel. Only replay a lost acknowledgement on the old head.
+    const prior = deleted.uncertain
+    if (prior && revision !== prior.previous) {
+      if (revision === prior.revision) return lib
+      throw new Error(t('提示词库已更新，请核对撤销结果。', 'Library changed. Check the result of your undo.'))
+    }
+    const next = restorePrompt(lib, item, index)
+    if (item.pinned) {
+      // Reserve the slot before making the prompt visible. If the order
+      // write fails, nothing was restored and the same Undo can be retried.
+      const order = reconcilePins(await getOrder(), pinnedIds(next))
+      await stage(restoreSlot(order, item.id, pinSlot))
+    }
+    return next
+  }, () => {
+    if (removed !== deleted) return refreshView()
     removed = null
-    renderList(item.id)
-    notice(t('已恢复', 'Restored'))
-  })
+    if (view === 'list' && document.activeElement === $('undo')) {
+      renderList(item.id)
+      notice(t('已恢复', 'Restored'))
+    } else {
+      refreshView()
+      renderNotice()
+    }
+  }, error => {
+    // A retry may need another writer to finish or a cleanup dialog to close.
+    // Do not restart the short grace period after a failed attempt.
+    if (removed === deleted) {
+      if (error instanceof UnconfirmedSave) deleted.uncertain = error
+      deleted.state = 'retry'
+      renderNotice()
+    }
+    report(error)
+  }, item.pinned)
 }
 
 function openReader(item, withFields) {
@@ -841,6 +974,10 @@ document.addEventListener('keydown', e => {
   } else if (e.key === 'Enter') {
     e.preventDefault()
     if (e.repeat || selected < 0) return
+    if (!inView($('list'), $('list').children[selected]?.querySelector('.row-title'))) {
+      select(-1)
+      return
+    }
     const item = visible[selected]
     if (fields(item.body).length) {
       if (canActivate(item)) openReader(item, true)

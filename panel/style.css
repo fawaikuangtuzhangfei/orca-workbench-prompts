@@ -385,13 +385,15 @@ dialog::backdrop { background: #11182766 }
   display: flex; align-items: center; gap: 10px; z-index: 4;
   overflow-wrap: anywhere; font-size: 12px; pointer-events: none
 }
-#notice.undo { pointer-events: auto; padding: 4px 8px 4px 12px }
+#notice.undo { pointer-events: auto; padding: 4px 8px 4px 12px; gap: 4px }
 @media (min-height: 361px) {
   #library:not([hidden]):has(#shortcuts:not([hidden])) ~ #notice:not(.error) { bottom: 40px }
 }
 body:has(#secondary:not([hidden]) #actions:not([hidden])) #notice { bottom: 60px }
 #notice.error { bottom: 58px; background: var(--warn); color: var(--bg) }
 #undo { text-decoration: underline; font-weight: 600 }
+#undo[aria-disabled=true] { opacity: .7; cursor: wait; text-decoration: none }
+#dismiss-undo { padding-inline: 3px }
 #undo:hover { background: transparent }
 @media (max-height: 360px) {
   #shortcuts { display: none }

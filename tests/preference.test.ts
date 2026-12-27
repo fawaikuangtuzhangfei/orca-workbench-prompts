@@ -13,7 +13,7 @@ function deferred() {
   return { promise, resolve }
 }
 
-function setup(saved: unknown = null) {
+function setup(saved: unknown = null, isLibraryCurrent = async () => true) {
   const data = new Map<string, unknown>([[key, saved]])
   const listeners = new Set<Listener>()
   const reads: string[] = []
@@ -23,6 +23,9 @@ function setup(saved: unknown = null) {
     listeners.forEach(listener => listener({ key: name }))
   }
   const host = {
+    async keys() {
+      return data.get(key) === null ? ['library'] : ['library', key]
+    },
     async get(name: string) {
       reads.push(name)
       return structuredClone(data.get(name) ?? null)
@@ -37,7 +40,7 @@ function setup(saved: unknown = null) {
     }
   }
   const calls = { changed: 0, errors: 0 }
-  const preference = orderPreference(host, key, reconcileTags, () => calls.changed++, () => calls.errors++)
+  const preference = orderPreference(host, key, reconcileTags, () => calls.changed++, () => calls.errors++, isLibraryCurrent)
   return { preference, host, publish, data, reads, writes, calls }
 }
 
@@ -87,6 +90,94 @@ test('a move published during startup wins over the initial library order', asyn
     assert.deepEqual(writes, [])
     assert.deepEqual(calls, { changed: 1, errors: 0 })
   }
+})
+
+test('moves keep unseen and independently reordered slots, including case changes', async () => {
+  const visible = [...members, 'Notes']
+  const { preference, data, calls } = setup(visible)
+  await preference.load()
+  preference.sync(visible)
+  // The new first pair and a hidden member arrive before the notifications.
+  data.set(key, ['Review', 'Next', 'api', 'Plan', 'Notes'])
+  preference.set(['API', 'Review', 'Notes', 'Plan'])
+  await preference.flush()
+  assert.deepEqual(data.get(key), ['Review', 'Next', 'API', 'Notes', 'Plan'])
+  assert.deepEqual(preference.value, ['Review', 'API', 'Notes', 'Plan'])
+  preference.sync([...visible, 'Next'])
+  await preference.flush()
+  assert.deepEqual(preference.value, data.get(key))
+  assert.equal(calls.errors, 0)
+})
+
+test('overlapping moves show the committed order without saving a partial result', async () => {
+  const { preference, data, writes, calls } = setup(members)
+  await preference.load()
+  preference.sync(members)
+  const remote = ['Review', 'API', 'Plan']
+  data.set(key, remote)
+  preference.set(['API', 'Plan', 'Review'])
+  await preference.flush()
+  assert.deepEqual(data.get(key), remote)
+  assert.deepEqual(preference.value, remote)
+  assert.deepEqual(calls, { changed: 1, errors: 1 })
+  assert.deepEqual(writes, [])
+  const retry = ['Review', 'Plan', 'API']
+  preference.set(retry)
+  await preference.flush()
+  assert.deepEqual(data.get(key), retry)
+})
+
+test('a stale library cannot remove or reinstate members by writing an order', async () => {
+  for (const visible of [members.slice(0, 2), [...members, 'New']]) {
+    const { preference, data, writes } = setup(members, async () => false)
+    await preference.load()
+    preference.sync(members)
+    preference.sync(visible)
+    await preference.flush()
+    assert.deepEqual(data.get(key), members)
+    assert.deepEqual(writes, [])
+  }
+})
+
+test('unexpected null reads cannot reseed an existing order', async () => {
+  const { preference, host, data, writes, calls } = setup(members)
+  await preference.load()
+  preference.sync(members)
+  const read = host.get
+  host.get = async () => null
+  preference.sync([...members, 'New'])
+  await preference.flush()
+  assert.deepEqual(data.get(key), members)
+  assert.deepEqual(writes, [])
+  assert.equal(calls.errors, 1)
+  host.get = read
+  const moved = ['Review', 'API', 'Plan', 'New']
+  preference.set(moved)
+  await preference.flush()
+  assert.deepEqual(data.get(key), moved)
+})
+
+test('a rapid follow-up move retains an independent change merged during the first save', async () => {
+  const visible = [...members, 'Notes', 'Ideas']
+  const { preference, host, data, calls } = setup(visible)
+  await preference.load()
+  preference.sync(visible)
+  data.set(key, ['Review', 'API', 'Plan', 'Notes', 'Ideas'])
+  const started = deferred(), release = deferred()
+  const write = host.set
+  host.set = async (name, value) => {
+    started.resolve()
+    await release.promise
+    return write(name, value)
+  }
+  preference.set(['API', 'Review', 'Notes', 'Plan', 'Ideas'])
+  await started.promise
+  preference.set(['API', 'Review', 'Notes', 'Ideas', 'Plan'])
+  release.resolve()
+  await preference.flush()
+  assert.deepEqual(data.get(key), ['Review', 'API', 'Notes', 'Ideas', 'Plan'])
+  assert.deepEqual(preference.value, data.get(key))
+  assert.equal(calls.errors, 0)
 })
 
 test('a remote order arriving before its membership update retains the restored slot', async () => {
@@ -195,7 +286,8 @@ test('a failed explicit save reports the failure and the same order can be retri
   preference.set(desired)
   await preference.flush()
   assert.deepEqual(data.get(key), members)
-  assert.deepEqual(calls, { changed: 0, errors: 1 })
+  assert.deepEqual(preference.value, members)
+  assert.deepEqual(calls, { changed: 1, errors: 1 })
 
   host.set = write
   preference.set(desired)
@@ -203,7 +295,24 @@ test('a failed explicit save reports the failure and the same order can be retri
   assert.deepEqual(data.get(key), desired)
   assert.deepEqual(preference.value, desired)
   assert.deepEqual(writes, [desired])
-  assert.deepEqual(calls, { changed: 0, errors: 1 })
+  assert.deepEqual(calls, { changed: 1, errors: 1 })
+})
+
+test('an order published before a lost reply is not reported as a failed save', async () => {
+  const { preference, host, data, calls } = setup(members)
+  const write = host.set
+  host.set = async (name, value) => {
+    await write(name, value)
+    throw new Error('Reply lost')
+  }
+  await preference.load()
+  preference.sync(members)
+  const desired = ['Plan', 'Review', 'API']
+  preference.set(desired)
+  await preference.flush()
+  assert.deepEqual(data.get(key), desired)
+  assert.deepEqual(preference.value, desired)
+  assert.equal(calls.errors, 0)
 })
 
 test('remote changes reconcile valid preferences and keep the visible order after bad reads', async () => {

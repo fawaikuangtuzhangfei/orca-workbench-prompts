@@ -93,6 +93,7 @@ def delay_notification(page, data=None):
           const {createStore} = await import('./storage.js')
           const other = createStore({
             get: key => orca.storage.get(key),
+            keys: () => orca.storage.keys(),
             async set(key, value) { sessionStorage.setItem(key, JSON.stringify(value)) },
             async delete(key) { sessionStorage.removeItem(key) }
           })

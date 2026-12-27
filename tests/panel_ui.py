@@ -444,7 +444,10 @@ def independent_libraries(page):
         # A second panel in the first profile removes its items while browsing.
         page.locator("#featured").click()
         expect(page.locator("#import-curated")).to_have_text("查看已导入")
-        page.evaluate("orca.storage.delete('library')")
+        page.evaluate("""async () => {
+          const {createStore} = await import('./storage.js')
+          await createStore(orca.storage).update(lib => ({...lib, items: []}))
+        }""")
         expect(page.locator("#import-curated")).to_have_text("全部导入")
         other.reload()
         expect(other.locator(ROWS)).to_have_count(11)

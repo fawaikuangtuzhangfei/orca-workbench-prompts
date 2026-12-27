@@ -71,6 +71,9 @@ jobs:
           python tests/quick_access.py
           python tests/continuity.py
           python tests/concurrent_windows.py
+          python tests/recovery.py
+          python tests/preference_windows.py
+          python tests/undo_focus.py
           python tests/freshness.py
           python tests/list_controls.py
           python tests/batches.py

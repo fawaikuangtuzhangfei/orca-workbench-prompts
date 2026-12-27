@@ -92,7 +92,7 @@ orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.7.0 --json
 | 保存 | Ctrl+Enter 或 ⌘+Enter。在填空页用相同快捷键复制结果 |
 | 备份 | 右上角 ··· → 导出全库 JSON 备份。文件包含筛选后未显示的提示词，请妥善保管 |
 
-复制不会打乱当前列表。下次搜索或重新加载时，置顶项保持自定顺序，普通项按最近复制排序。若系统拒绝复制，面板会选中正文，此时按 Ctrl+C 或 ⌘+C。
+复制不会打乱当前列表。下次搜索或重新加载时，置顶项保持自定顺序，普通项按最近复制排序。刷新后，如果选中的提示词被改动或移出视野，请用方向键重新选择，再按 Enter。若系统拒绝复制，面板会选中正文，此时按 Ctrl+C 或 ⌘+C。
 
 ## 本地数据
 
@@ -100,8 +100,10 @@ orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.7.0 --json
 - 选择 **··· → 意见反馈** 时，Orca 会尝试用浏览器打开 [GitHub 反馈表单](https://github.com/fawaikuangtuzhangfei/orca-workbench-prompts/issues/new)。链接不附带提示词、日志或工作区信息。提交后内容公开，请先隐去私人信息。
 - 在「导入提示词」中选择 UTF-8 JSON 文件或粘贴内容，检查新增数量后确认。首次恢复保留顺序和置顶。合并时标题与正文都相同的条目会跳过，同名但不同内容的条目会保留。
 - JSON 备份保留正文、标签和置顶状态。标签排序、置顶排序、紧凑视图和快捷编号是本机偏好，换设备后需要重新设置。
-- 当前库容量为 1 MiB，按紧凑 JSON 的 UTF-8 字节数计算。换设备或卸载前请先备份。导出时请等保存和刷新完成，导出数量以打开保存对话框时的快照为准。
+- 当前库容量为 1 MiB，按紧凑 JSON 的 UTF-8 字节数计算。换设备或卸载前请先备份。导出时请等保存和刷新完成。导出的内容和数量以导出前最后一次核验的快照为准。
 - 升级后请重新打开所有旧版面板。新版使用 Web Locks 让同一台设备上共享此库的面板依次写入。如果其他窗口已修改同一条，先复制保留草稿，再返回列表查看最新内容。若宿主不支持安全写入，插件会保留草稿并提示，无法保存时请检查 Orca 的插件隔离设置。
+- 不同窗口可分别调整不同的快捷编号和排序位置。若两次修改冲突，请核对最新顺序或编号后重试。撤销删除时若遇到其他窗口正在保存，请等它完成后再点撤销。
+- 如果保存被中断，下次写入时会自动清理新版遗留的临时分块。若保存失败后出现「清理旧版临时数据」，请先关闭其他 PromptKit 面板，再确认清理并重试保存。遇到读取异常时，请保留草稿再重试。
 - 可以把下面的内容保存为 JSON 文件试用。每个 id 为唯一正整数，nextId 大于最大的 id。也兼容缺少 version 和 tags 的旧格式。
 
 ```json
@@ -138,7 +140,11 @@ Your assigned numbers also appear in the main list. For a template launched from
 
 **Using multiple windows.** Reopen all older panels after updating. Web Locks serialize library writes across panels that share the same plugin storage on this device. If another window edited the same prompt, copy your draft before going back to the list. If safe writes are unavailable, the editor keeps your draft. Check Orca's plugin isolation settings.
 
-**Back up your library.** Once saves and refreshes finish, choose **··· → Export full JSON backup** before switching devices or uninstalling. The snapshot includes every prompt, even those hidden by filters. The 1 MiB library and backups are plain text. Custom orders, shortcuts and compact view stay on this device.
+You can reorder separate groups or assign different shortcuts in two windows. If the changes conflict, check the latest order or shortcut before retrying. If a selected prompt changes or scrolls out of view after a refresh, use the arrow keys to select it again before pressing Enter.
+
+**Recover a save.** The next write clears unused chunks from interrupted saves made with this version. If you see a prompt to clear older temporary data, close other PromptKit panels before confirming. Then retry your save. If Undo fails while another window is saving, wait for it to finish, then retry Undo.
+
+**Back up your library.** Once saves and refreshes finish, choose **··· → Export full JSON backup** before switching devices or uninstalling. The file contains every prompt in the last snapshot verified before export, even those hidden by filters. The 1 MiB library and backups are plain text. Custom orders, shortcuts and compact view stay on this device.
 
 **Privacy and feedback.** The sandboxed panel requests only `storage:own`. It never sends prompts, reads your clipboard in the background or accesses your projects or terminals. **··· → Give feedback** opens a [public GitHub issue form](https://github.com/fawaikuangtuzhangfei/orca-workbench-prompts/issues/new) in your browser without attaching any data. Remove private details before posting.
 
@@ -151,6 +157,8 @@ The panel runs as native ES modules. There is no build step or runtime dependenc
 Route every library change, including copy recency, through `store.update(library => next, onStale)`. The transform receives the latest validated snapshot under the plugin's exclusive Web Lock. A separate read followed by a write can lose a concurrent edit even if both writers check the revision. A waiting request can time out after ten seconds. An active writer keeps the lock through publication and cleanup.
 
 The UI may learn about an external edit before the host delivers its change event. Use `onStale` to suspend use of the displayed snapshot immediately, even while a new version is still loading. Check the displayed item before copying and keep unsaved input on conflicts. Verify the revision with `store.isCurrent()` before opening the save dialog. Use a single snapshot for both the backup and its reported count.
+
+Deleting the last prompt still publishes a head. Never treat a missing known head as an empty library. First publication requires a readable key listing containing a staged key and no head. Under the library lock, reclaim only unreferenced generations marked as written by cooperating writers. Keep all possibly live chunks when publication is uncertain. Preferences use separate locks and recheck the latest values before applying changes.
 
 ### Checks
 
@@ -174,6 +182,9 @@ python tests/i18n.py
 python tests/quick_access.py
 python tests/continuity.py
 python tests/concurrent_windows.py
+python tests/recovery.py
+python tests/preference_windows.py
+python tests/undo_focus.py
 python tests/freshness.py
 python tests/list_controls.py
 python tests/batches.py
