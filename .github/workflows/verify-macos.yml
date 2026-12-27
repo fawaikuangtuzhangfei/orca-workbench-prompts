@@ -41,6 +41,9 @@ jobs:
           python -m playwright install chromium
           python tests/panel_ui.py
           python tests/editor_tags.py
+          python tests/i18n.py
+          python tests/quick_access.py
+          python tests/library_tools.py
           python tests/macos_smoke.py
       - name: Render the sandboxed panel in Orca on a clean hosted Mac
         if: runner.environment == 'github-hosted'

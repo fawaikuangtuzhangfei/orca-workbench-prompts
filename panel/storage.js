@@ -1,4 +1,5 @@
 import { emptyLibrary, validateLibrary } from './model.js'
+import { t } from './i18n.js'
 
 /** @typedef {ReturnType<typeof emptyLibrary>} Library */
 /** @typedef {{revision: string, count?: number}} Head */
@@ -55,7 +56,7 @@ async function load(storage) {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
     return { head, library: validateLibrary(JSON.parse(text)) }
   } catch {
-    throw new Error('无法读取提示词库，请重试。已有数据不会被覆盖。')
+    throw new Error(t('无法读取提示词库，请重试。已有数据不会被覆盖。', 'Could not read the library. Your data is safe. Try again.'))
   }
 }
 
@@ -87,21 +88,21 @@ async function commit(storage, previous, library, bytes) {
     conflict = (await readHead(storage))?.revision !== previous?.revision
   } catch {
     await discard(storage, staged)
-    throw new Error('写入提示词数据失败，请稍后重试。')
+    throw new Error(t('写入提示词数据失败，请稍后重试。', 'Could not write the prompt data. Try again later.'))
   }
   if (conflict) {
     await discard(storage, staged)
-    throw new Error('提示词库已在其他窗口更新，请重试。')
+    throw new Error(t('提示词库已在其他窗口更新，请重试。', 'Another window updated the library. Try again.'))
   }
   try {
     await storage.set(HEAD, next)
   } catch {
     // If the acknowledgement was lost, never remove potentially live parts.
     const actual = await readHead(storage).catch(() => undefined)
-    if (actual === undefined) throw new Error('无法确认保存结果，请重新加载提示词库。')
+    if (actual === undefined) throw new Error(t('无法确认保存结果，请重新加载提示词库。', 'Could not confirm the save. Reload the library.'))
     if (actual?.revision !== revision) {
       await discard(storage, staged)
-      throw new Error('保存提示词库失败，请稍后重试。')
+      throw new Error(t('保存提示词库失败，请稍后重试。', 'Could not save the library. Try again later.'))
     }
   }
   await discard(storage, partKeys(previous))
@@ -111,6 +112,7 @@ async function commit(storage, previous, library, bytes) {
 /** @param {StorageBridge} storage */
 export function createStore(storage) {
   let queue = Promise.resolve()
+  let pendingChecks = 0
   /** @type {string | undefined} */
   let seen
 
@@ -140,7 +142,7 @@ export function createStore(storage) {
       if (text !== before) {
         const bytes = new TextEncoder().encode(text)
         if (bytes.length > MAX_LIBRARY_BYTES) {
-          throw new Error('提示词库超过 1 MiB，请减少内容后重试。')
+          throw new Error(t('提示词库超过 1 MiB，请减少内容后重试。', 'The library exceeds 1 MiB. Reduce the content and try again.'))
         }
         seen = await commit(storage, head, next, bytes)
       } else {
@@ -156,9 +158,15 @@ export function createStore(storage) {
     const subscription = storage.onDidChange(({ key }) => {
       if (key !== HEAD) return
       // Orca reports only the key, and can notify before set() resolves.
+      // Shortcuts must pause immediately, including while this check waits
+      // behind an earlier write or another notification in the queue.
+      pendingChecks++
       enqueue(async () => (await readHead(storage))?.revision !== seen)
         .catch(() => true)
-        .then(changed => { if (active && changed) onChange() })
+        .then(changed => {
+          pendingChecks--
+          if (active && changed) onChange()
+        })
     })
     return () => {
       active = false
@@ -166,5 +174,5 @@ export function createStore(storage) {
     }
   }
 
-  return { read, update, watch }
+  return { read, update, watch, get checkingForChanges() { return pendingChecks > 0 } }
 }

@@ -35,3 +35,31 @@ export const examples = [
     '资源预算不变，保留全部功能和结果的准确性，系统仍要运行稳定、易于维护。怎样把当前最关键的性能指标提升 100 倍？\n\n从第一性原理重新推导，看看哪些工作能省掉，哪些架构和技术选择值得重做。用代码和实测数据估算上限。先给出依据、预期收益和验证办法，等我确认后再动手。',
     { source: speedPost })
 ]
+
+// English adaptations follow the same order and link to the same two posts.
+// None of the translated wording is presented as a direct quotation.
+export const englishExamples = [
+  prompt('Find the root cause from first principles', 'Debugging',
+    'Start from first principles. Identify the underlying cause of the problem and fix it.'),
+  prompt('Ask first, then give me three options', 'Planning',
+    'Ask a few questions that would change your recommendation. Find out which tradeoffs matter to me. Once I answer, offer three distinct options and explain when each would work best.'),
+  prompt('Reframe the problem', 'Thinking',
+    'Question the way I framed this request. What outcome do I really want? What could explain the symptoms? If I have confused a particular solution with the goal, restate the problem worth solving.'),
+  prompt('Trace second- and third-order effects', 'Review',
+    'Think two steps beyond this change. How will users adapt? Which other modules will feel the impact? What will become harder to understand or maintain over time?'),
+  prompt('Borrow a solution from another field', 'Thinking',
+    'Look outside our industry for people who have faced the same underlying problem. How did they solve it? Compare the conditions and costs, then choose the approach we could learn the most from.'),
+  prompt('Make the strongest case against the plan', 'Review',
+    'Assume your preferred option is wrong. Build the strongest argument against it. Find counterexamples and conditions where it breaks down. Compare the alternatives again and explain what you would choose now.'),
+  prompt('Trace technical debt through Git history', 'Code',
+    'Follow commits, key pull requests and architectural changes to explain which problems drove the major design decisions. Separate constraints that still matter from outdated ones. Show which workarounds we can safely remove and why.'),
+  prompt('Simplify the code for a new maintainer', 'Maintenance',
+    'Imagine an experienced engineer joining this project tomorrow. How hard would it be to understand? Identify ambiguous names, unnecessary abstractions, unclear responsibilities and missing context. Suggest clearer alternatives.'),
+  prompt('Track down a performance regression', 'Performance',
+    'Review recent merged pull requests for likely slowdowns. Trace the execution path, compare timings before and after each change and rank the suspects by impact. Explain where time goes, how to improve it and how to verify the result.'),
+  prompt('Turn repeated fixes into working rules', 'Retrospective',
+    'Look for shared causes across recent bugs, rollbacks and revisions. Turn preventable mistakes into project guidelines, automated checks or reusable skills. Explain when to use each one next time.'),
+  prompt('The 100× performance challenge', 'Performance',
+    'How could we improve our most important performance metric by 100× on the same resource budget while preserving functionality, correctness, reliability and maintainability?\n\nReason from first principles about work we could eliminate and architecture or technology choices worth revisiting. Estimate the limits using code and measurements. Share the evidence, expected gains and validation plan, then wait for my approval before changing anything.',
+    { source: speedPost })
+]

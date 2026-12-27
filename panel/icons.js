@@ -1,5 +1,7 @@
 // 20 px line icons. Only static paths are used to build the SVG nodes.
 const paths = {
+  bolt: 'M11.5 2 3 11h6l-.5 7 8.5-10h-6z',
+  external: 'M11 3h6v6m0-6-9 9m0-8H4q-1 0-1 1v11q0 1 1 1h11q1 0 1-1v-4',
   grip: 'M7 5h.01M13 5h.01M7 10h.01M13 10h.01M7 15h.01M13 15h.01',
   top: 'M4 3h12M10 17V7m-4 4 4-4 4 4',
   sort: 'M6 16V4L3 7m3-3 3 3m5-3v12l-3-3m3 3 3-3',

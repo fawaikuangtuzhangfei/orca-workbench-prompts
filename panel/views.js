@@ -1,6 +1,7 @@
 // DOM builders only. Storage, clipboard access and navigation live in app.js.
 import { excerpt, fields } from './model.js'
 import { icon } from './icons.js'
+import { t } from './i18n.js'
 
 // Controls shared by the library, tag picker and editor in index.html.
 /** @overload
@@ -65,9 +66,9 @@ function highlight(el, text, terms) {
 }
 
 export function moveHandle(label) {
-  const grip = button('调整「' + label + '」顺序', 'grip', 'move')
+  const grip = button(t(`调整「${label}」顺序`, `Reorder “${label}”`), 'grip', 'move')
   grip.className = 'grip'
-  grip.title = '拖动排序，或聚焦后按 ↑ ↓ 移动'
+  grip.title = t('拖动排序，或聚焦后按 ↑ ↓ 移动', 'Drag, or focus and press ↑ or ↓ to move')
   grip.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown Home End')
   return grip
 }
@@ -79,17 +80,17 @@ export function promptRow(item, query, compact, movable = false) {
   const title = button(item.title, null, 'preview')
   title.className = 'row-title'
   title.append(highlight(node('span'), item.title, terms))
-  const pin = button(item.pinned ? '取消置顶' : '置顶', 'pinned', 'pin')
+  const pin = button(item.pinned ? t('取消置顶', 'Unpin') : t('置顶', 'Pin'), 'pinned', 'pin')
   pin.setAttribute('aria-pressed', String(item.pinned))
-  const edit = button('编辑', 'edit', 'edit')
-  const copy = button('复制正文', 'copy', 'copy')
+  const edit = button(t('编辑', 'Edit'), 'edit', 'edit')
+  const copy = button(t('复制正文', 'Copy prompt'), 'copy', 'copy')
   const line = node('div', 'row-head')
   if (item.pinned && movable) line.append(moveHandle(item.title))
   line.append(title, pin, edit, copy)
   const description = highlight(node('div', 'excerpt'), excerpt(item.body, query), terms)
   const details = node('div', 'details')
   if (fields(item.body).length) {
-    const fillButton = button('填空后复制', 'brace', 'fill', compact ? '' : '填空')
+    const fillButton = button(t('填空后复制', 'Fill in before copying'), 'brace', 'fill', compact ? '' : t('填空', 'Fill'))
     if (compact) line.insertBefore(fillButton, pin)
     else details.append(fillButton)
   }
@@ -116,7 +117,7 @@ export function sampleRow(item, index, onRead, onCopy) {
   const badge = node('span', 'sample-icon', String(index + 1).padStart(2, '0'))
   const caption = node('span', 'sample-name')
   caption.append(node('strong', '', item.title), node('small', '', excerpt(item.body)))
-  const copy = button('复制「' + item.title + '」', 'copy', null)
+  const copy = button(t(`复制「${item.title}」`, `Copy “${item.title}”`), 'copy', null)
   copy.className = 'sample-copy'
   copy.onclick = () => onCopy(item.body, copy)
   btn.append(badge, caption)

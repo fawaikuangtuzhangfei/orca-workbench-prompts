@@ -3,124 +3,127 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>PromptKit · 提示词工具箱</title>
+  <title data-en="PromptKit · Prompt library">PromptKit · 提示词工具箱</title>
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./quick.css">
+  <link rel="stylesheet" href="./library-tools.css">
 </head>
-<body>
+<body hidden>
   <main id="library">
     <header>
-      <h1 aria-label="PromptKit · 提示词工具箱">PromptKit<span> · 提示词工具箱</span></h1><span id="count"></span>
-      <button type="button" id="featured" data-icon="book" title="浏览精选提示词" aria-label="浏览精选提示词" hidden>精选</button>
-      <button type="button" id="new" class="primary" data-icon="plus" disabled>新建</button>
-      <button type="button" id="tools" aria-label="更多操作" title="精选提示词、备份与快捷键" aria-expanded="false" aria-controls="menu" data-icon="dots" disabled></button>
+      <h1 aria-label="PromptKit · 提示词工具箱" data-en-aria-label="PromptKit · Prompt library">PromptKit<span data-en=" · Prompt library"> · 提示词工具箱</span></h1><span id="count"></span>
+      <button type="button" id="featured" data-icon="book" title="浏览精选提示词" data-en-title="Browse featured prompts" aria-label="浏览精选提示词" data-en-aria-label="Browse featured prompts" hidden data-en="Picks">精选</button>
+      <button type="button" id="new" class="primary" data-icon="plus" disabled data-en="New">新建</button>
+      <button type="button" id="tools" aria-label="更多操作" data-en-aria-label="More actions" title="精选提示词、备份与快捷键" data-en-title="Featured prompts, backups and shortcuts" aria-expanded="false" aria-controls="menu" data-icon="dots" disabled></button>
       <div id="menu" class="menu" hidden>
-        <button id="browse" data-icon="book">精选提示词</button>
-        <button id="import" data-icon="import">导入提示词</button>
-        <button id="export" data-icon="export">导出 JSON 备份</button>
-        <button id="help" data-icon="keys">使用技巧</button>
+        <button id="browse" data-icon="book" data-en="Featured prompts">精选提示词</button>
+        <button id="import" data-icon="import" data-en="Import prompts">导入提示词</button>
+        <button id="export" data-icon="export" data-en="Export JSON backup">导出 JSON 备份</button>
+        <button id="help" data-icon="keys" data-en="Tips">使用技巧</button>
       </div>
     </header>
     <div id="filters">
       <div class="toolbar">
         <div class="search"><span data-icon="search"></span>
-          <input type="text" id="search" autocomplete="off" spellcheck="false" aria-label="搜索提示词" placeholder="搜索标题、正文或标签" aria-controls="list">
-          <button id="clear" title="清空搜索" aria-label="清空搜索" data-icon="close" hidden></button>
+          <input type="text" id="search" autocomplete="off" spellcheck="false" aria-label="搜索提示词" data-en-aria-label="Search prompts" placeholder="搜索提示词" data-en-placeholder="Search prompts" title="搜索标题、正文或标签" data-en-title="Search titles, text or tags" aria-controls="list">
+          <button id="clear" title="清空搜索" data-en-title="Clear search" aria-label="清空搜索" data-en-aria-label="Clear search" data-icon="close" hidden></button>
           <kbd id="hint">/</kbd>
         </div>
-        <button type="button" id="compact" aria-pressed="false" aria-label="紧凑视图" title="切换紧凑视图" data-icon="compact"></button>
+        <button type="button" id="quick" data-icon="bolt" aria-haspopup="dialog" aria-controls="quick-dialog" aria-keyshortcuts="Alt+Q"></button>
+        <button type="button" id="compact" aria-pressed="false" aria-label="紧凑视图" data-en-aria-label="Compact view" title="切换紧凑视图" data-en-title="Use compact view" data-icon="compact"></button>
       </div>
       <div id="tag-bar" hidden>
-        <div id="tags-list" role="group" aria-label="按标签筛选"></div>
+        <div id="tags-list" role="group" aria-label="按标签筛选" data-en-aria-label="Filter by tag"></div>
         <button id="manage-tags" aria-haspopup="dialog" aria-controls="tag-picker" aria-expanded="false"></button>
       </div>
     </div>
-    <div id="list" aria-label="提示词列表"><p class="muted">正在读取提示词…</p></div>
-    <div id="shortcuts"><span><kbd>↑</kbd> <kbd>↓</kbd> 选择</span><span><kbd>Enter</kbd> 复制</span></div>
+    <div id="list" aria-label="提示词列表" data-en-aria-label="Prompt list"><p class="muted" data-en="Loading prompts…">正在读取提示词…</p></div>
+    <div id="shortcuts"><span><kbd>↑</kbd> <kbd>↓</kbd> <span data-en="Select">选择</span></span><span><kbd>Enter</kbd> <span data-en="Copy">复制</span></span></div>
   </main>
   <section id="secondary" hidden>
-    <header><button id="back" title="返回列表" aria-label="返回列表" data-icon="back"></button>
-      <h1 id="heading"></h1><button id="remove" class="danger" data-icon="trash" aria-label="删除提示词" title="删除提示词" hidden></button>
-      <button type="button" id="import-curated" class="primary" aria-describedby="curated-summary" hidden>全部导入</button>
-      <button id="edit-preview" data-icon="edit" hidden>编辑</button>
-      <button type="button" id="prompt-tools" aria-label="更多提示词操作" title="更多提示词操作" aria-expanded="false" aria-controls="prompt-menu" data-icon="dots" hidden></button>
+    <header><button id="back" title="返回列表" data-en-title="Back to list" aria-label="返回列表" data-en-aria-label="Back to list" data-icon="back"></button>
+      <h1 id="heading"></h1><button id="remove" class="danger" data-icon="trash" aria-label="删除提示词" data-en-aria-label="Delete prompt" title="删除提示词" data-en-title="Delete prompt" hidden></button>
+      <button type="button" id="import-curated" class="primary" aria-describedby="curated-summary" hidden data-en="Import all">全部导入</button>
+      <button id="edit-preview" data-icon="edit" hidden data-en="Edit">编辑</button>
+      <button type="button" id="prompt-tools" aria-label="更多提示词操作" data-en-aria-label="More prompt actions" title="更多提示词操作" data-en-title="More prompt actions" aria-expanded="false" aria-controls="prompt-menu" data-icon="dots" hidden></button>
       <div id="prompt-menu" class="menu" hidden>
-        <button type="button" id="duplicate" data-icon="copy">另存为新提示词</button>
+        <button type="button" id="duplicate" data-icon="copy" data-en="Save a copy">另存为新提示词</button>
       </div>
     </header>
     <div id="content">
       <div id="samples" hidden>
-        <p class="byline">精选自数字生命卡兹克在 X 的两篇分享。点标题查看全文和出处，点右侧图标复制正文。</p>
+        <p class="byline" data-en="Adapted from two posts by @Khazix0918 on X. Select a title to see the prompt and source, or use the copy icon to copy it.">精选自数字生命卡兹克在 X 的两篇分享。点标题查看全文和出处，点右侧图标复制正文。</p>
         <div id="curated-summary" role="status"></div>
         <div id="sample-list"></div>
       </div>
       <form id="editor" hidden>
-        <label>标题<input id="title" required placeholder="例如，追踪调用链" autocomplete="off"></label>
-        <label class="body-label">正文<textarea required id="body" rows="9" placeholder="写下要复制的内容…" spellcheck="false"></textarea></label>
-        <div class="tip"><button type="button" id="insert-field" data-icon="brace">插入填空</button><span>用 {{字段名}} 标记可替换的内容</span></div>
+        <label><span data-en="Title">标题</span><input id="title" required placeholder="例如，追踪调用链" data-en-placeholder="e.g. Trace a request" autocomplete="off"></label>
+        <label class="body-label"><span data-en="Prompt">正文</span><textarea required id="body" rows="5" placeholder="写下要复制的内容…" data-en-placeholder="Write your prompt…" spellcheck="false"></textarea></label>
+        <div class="tip"><button type="button" id="insert-field" data-icon="brace" data-en="Add field">插入填空</button><span data-en="Use {{field}} for a value to fill in later.">用 {{字段名}} 标记可替换的内容</span></div>
         <div id="editor-tags">
-          <div class="tag-heading"><label for="tags">标签</label><span id="tag-help" role="status">回车确认，逗号批量添加</span></div>
+          <div class="tag-heading"><label for="tags" data-en="Tags">标签</label><span id="tag-help" role="status" data-en="Use Enter or commas">回车确认，逗号批量添加</span></div>
           <div id="tag-input">
-            <div id="selected-tags" role="group" aria-label="已选标签"></div>
+            <div id="selected-tags" role="group" aria-label="已选标签" data-en-aria-label="Selected tags"></div>
             <input id="tags" role="combobox" aria-autocomplete="list" aria-controls="suggestions"
-              aria-expanded="false" aria-describedby="tag-help" placeholder="搜索或新建标签" autocomplete="off" spellcheck="false">
+              aria-expanded="false" aria-describedby="tag-help" placeholder="搜索或新建标签" data-en-placeholder="Find or create a tag" autocomplete="off" spellcheck="false">
           </div>
-          <div id="suggestions" role="listbox" aria-label="可选标签" aria-multiselectable="true" hidden></div>
+          <div id="suggestions" role="listbox" aria-label="可选标签" data-en-aria-label="Available tags" aria-multiselectable="true" hidden></div>
         </div>
       </form>
       <div id="reader" hidden>
         <h2 id="prompt-title"></h2>
         <div id="fields"></div>
-        <div class="caption" id="preview-label">正文</div>
+        <div class="caption" id="preview-label" data-en="Prompt">正文</div>
         <div id="preview"></div>
         <div id="sample-actions" hidden>
           <span id="credit"></span>
-          <button id="source" title="复制 X 原帖链接" data-icon="link">复制出处</button>
+          <button id="source" title="复制 X 原帖链接" data-en-title="Copy source link on X" data-icon="link" data-en="Copy source link">复制出处</button>
         </div>
       </div>
       <div id="importer" hidden>
-        <p>选择 JSON 备份或粘贴内容。只追加新条目，相同标题和正文会跳过。</p>
-        <input type="file" id="import-file" accept=".json,application/json" aria-label="选择 JSON 文件">
-        <label>或粘贴 JSON<textarea id="import-json" rows="6" spellcheck="false" placeholder='{"nextId": 1, "items": []}'></textarea></label>
+        <p data-en="Choose a JSON backup or paste the text. Entries with the same title and prompt will be skipped.">选择 JSON 备份或粘贴内容。只追加新条目，相同标题和正文会跳过。</p>
+        <input type="file" id="import-file" accept=".json,application/json" aria-label="选择 JSON 文件" data-en-aria-label="Choose JSON file">
+        <label><span data-en="Or paste JSON">或粘贴 JSON</span><textarea id="import-json" rows="6" spellcheck="false" placeholder='{"nextId": 1, "items": []}'></textarea></label>
         <div id="summary" role="status"></div>
       </div>
       <div id="guide" hidden>
-        <h2>快速复制</h2>
-        <p>点标题预览，点右侧复制图标复制完整正文。按 <kbd>/</kbd> 搜索，用 <kbd>↑</kbd> <kbd>↓</kbd> 选择，按 <kbd>Enter</kbd> 复制。</p>
-        <h2>整理标签和置顶提示词</h2>
-        <p>点标签栏右侧的「更多」或排序图标，可查找标签、拖动排序。置顶多条后，将鼠标移到标题旁的手柄拖动。手柄聚焦时也能用 ↑ ↓ 调整位置。</p>
-        <p>搜索优先匹配标题，其次是标签和正文。清空搜索后可以拖动置顶项。只按标签筛选时，拖动只交换可见项的位置。普通提示词按最近复制排列。</p>
-        <h2>保留原版</h2>
-        <p>点个人提示词标题，打开右上角的「···」，选择「另存为新提示词」。修改标题、正文或标签，保存后会得到一份独立的副本。</p>
-        <h2>只填这一次</h2>
-        <p>在正文里写上 {{模块名}}，使用时点「填空」，或在搜索框按 Shift + Enter。同名字段只填一次。普通复制会保留这些标记。</p>
-        <h2>保存与备份</h2>
-        <p>编辑时按 <kbd class="save-keys"></kbd> 保存。提示词保存在 Orca 的插件存储中，跨项目共用。换设备或卸载前，请导出 JSON 备份。</p>
-        <p>复制只写入剪贴板。插件不会自动粘贴、发送或执行内容。</p>
+        <h2 data-en="Copy quickly">快速复制</h2>
+        <p><span data-en="Select a title to preview it, or use the copy icon to copy the prompt. Press">点标题预览，点右侧复制图标复制完整正文。按</span> <kbd>/</kbd> <span data-en="to search,">搜索，用</span> <kbd>↑</kbd> <kbd>↓</kbd> <span data-en="to select and">选择，按</span> <kbd>Enter</kbd> <span data-en="to copy.">复制。</span></p>
+        <h2 data-en="Tags and pinned prompts">整理标签和置顶提示词</h2>
+        <p data-en="Select More or the sort icon to find and reorder tags. Drag the handles to move tags or pinned prompts, or focus a handle and use ↑ and ↓.">点标签栏右侧的「更多」或排序图标，可查找标签、拖动排序。置顶多条后，将鼠标移到标题旁的手柄拖动。手柄聚焦时也能用 ↑ ↓ 调整位置。</p>
+        <p data-en="Title matches rank above tags and text. Clear the search to reorder pins. When a tag filter is active, only visible pins move. Other prompts follow copy recency.">搜索优先匹配标题，其次是标签和正文。清空搜索后可以拖动置顶项。只按标签筛选时，拖动只交换可见项的位置。普通提示词按最近复制排列。</p>
+        <h2 data-en="Keep the original">保留原版</h2>
+        <p data-en="Select a title in your library, then choose ··· → Save a copy. Change the title, text or tags and save it as a separate prompt.">点个人提示词标题，打开右上角的「···」，选择「另存为新提示词」。修改标题、正文或标签，保存后会得到一份独立的副本。</p>
+        <h2 data-en="Fill a field once">只填这一次</h2>
+        <p data-en="Type {{module}} in a prompt. Select Fill or press Shift + Enter in search to fill in each unique field once. Regular copy keeps the markers.">在正文里写上 {{模块名}}，使用时点「填空」，或在搜索框按 Shift + Enter。同名字段只填一次。普通复制会保留这些标记。</p>
+        <h2 data-en="Save and back up">保存与备份</h2>
+        <p><span data-en="Press">编辑时按</span> <kbd class="save-keys"></kbd> <span data-en="to save your edits. Your library stays in Orca on this device and is shared across projects. Export a JSON backup before switching devices or uninstalling.">保存。提示词保存在 Orca 的插件存储中，跨项目共用。换设备或卸载前，请导出 JSON 备份。</span></p>
+        <p data-en="Copy only writes to your clipboard. PromptKit never pastes, sends or runs the text automatically.">复制只写入剪贴板。插件不会自动粘贴、发送或执行内容。</p>
       </div>
     </div>
     <footer id="actions">
-      <button id="cancel">取消</button>
-      <button id="save" type="submit" form="editor" class="primary">保存</button>
-      <button id="fill" data-icon="brace">填空</button>
-      <button id="copy-preview" class="primary" data-icon="copy">复制正文</button>
-      <button id="merge" class="primary" disabled>确认导入</button>
+      <button id="cancel" data-en="Cancel">取消</button>
+      <button id="save" type="submit" form="editor" class="primary" data-en="Save">保存</button>
+      <button id="fill" data-icon="brace" data-en="Fill">填空</button>
+      <button id="copy-preview" class="primary" data-icon="copy" data-en="Copy prompt">复制正文</button>
+      <button id="merge" class="primary" disabled data-en="Import">确认导入</button>
     </footer>
   </section>
   <dialog id="tag-picker" aria-labelledby="tag-heading">
     <div class="picker-head">
-      <h2 id="tag-heading">标签</h2><span id="tag-count"></span>
-      <button id="close-tags" data-icon="close" aria-label="关闭标签列表" title="关闭"></button>
+      <h2 id="tag-heading" data-en="Tags">标签</h2><span id="tag-count"></span>
+      <button id="close-tags" data-icon="close" aria-label="关闭标签列表" data-en-aria-label="Close tag list" title="关闭" data-en-title="Close"></button>
     </div>
     <div class="search">
       <span data-icon="search"></span>
-      <input id="tag-search" type="text" autocomplete="off" spellcheck="false" placeholder="查找标签" aria-label="查找标签" aria-controls="tag-options" autofocus>
+      <input id="tag-search" type="text" autocomplete="off" spellcheck="false" placeholder="查找标签" data-en-placeholder="Find a tag" aria-label="查找标签" data-en-aria-label="Find a tag" aria-controls="tag-options" autofocus>
     </div>
     <div id="tag-options"></div>
     <div id="tag-tip" role="status"></div>
   </dialog>
-  <dialog id="discard"><h2>放弃未保存的修改？</h2><div class="buttons"><button id="keep">继续编辑</button><button id="drop" class="danger">放弃修改</button></div></dialog>
-  <dialog id="fallback"><h2>请手动复制</h2><p>已选中内容，请按 <kbd id="copy-keys"></kbd>。</p><textarea aria-label="待复制的内容" id="manual" readonly rows="7"></textarea><div class="buttons"><button id="done" class="primary">完成</button></div></dialog>
-  <div id="notice" hidden role="status" aria-live="polite"><span></span><button id="undo" hidden>撤销</button></div>
+  <dialog id="discard"><h2 data-en="Discard unsaved changes?">放弃未保存的修改？</h2><div class="buttons"><button id="keep" data-en="Keep editing">继续编辑</button><button id="drop" class="danger" data-en="Discard">放弃修改</button></div></dialog>
+  <dialog id="fallback"><h2 data-en="Copy manually">请手动复制</h2><p><span data-en="Text selected. Press">已选中内容，请按</span> <kbd id="copy-keys"></kbd><span data-en=".">。</span></p><textarea aria-label="待复制的内容" data-en-aria-label="Text to copy" id="manual" readonly rows="7"></textarea><div class="buttons"><button id="done" class="primary" data-en="Done">完成</button></div></dialog>
+  <div id="notice" hidden role="status" aria-live="polite"><span></span><button id="undo" hidden data-en="Undo">撤销</button></div>
   <script type="module" src="./app.js"></script>
 </body>
 </html>

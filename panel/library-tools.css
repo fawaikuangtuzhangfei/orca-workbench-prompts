@@ -1,0 +1,21 @@
+.menu { max-height: calc(100dvh - 54px); overflow-y: auto; overscroll-behavior: contain }
+#feedback { border-top: 1px solid var(--line); border-radius: 0 0 6px 6px; margin-top: 3px }
+#quick { padding: 0 7px; color: var(--tint); background: var(--wash); border: 1px solid var(--line) }
+#quick:hover, #quick:focus-visible { border-color: var(--ring) }
+#quick svg { width: 18px; height: 18px }
+#starter-dialog, #feedback-dialog { max-height: calc(100dvh - 22px); padding: 12px }
+.tool-heading, .starter { display: flex; align-items: center; justify-content: space-between }
+.tool-heading button { padding: 0 6px; color: var(--sub) }
+#starter-dialog p, #feedback-dialog p { margin: 6px 0 10px; font-size: 12px }
+#feedback-dialog textarea { font-size: 12px; overflow-wrap: anywhere }
+.starter { width: 100%; text-align: left; padding: 9px 7px; gap: 8px }
+.starter strong, .starter small { display: block }
+.starter small { font-size: 12px; color: var(--sub); margin-top: 2px }
+.starter svg { color: var(--tint) }
+.starter:is(:hover,:focus-visible) { background: var(--wash) }
+@media (max-width: 325px) {
+  .toolbar { gap: 4px }
+  #quick, #compact { padding-inline: 5px }
+  .toolbar .search { gap: 4px; padding-inline: 7px }
+  .toolbar #hint { display: none }
+}

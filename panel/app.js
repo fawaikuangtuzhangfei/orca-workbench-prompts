@@ -9,10 +9,13 @@ import { createEditorTags } from './editor-tags.js'
 import { icon } from './icons.js'
 import { copyPlain } from './clipboard.js'
 import { byId as $, node, button, promptRow, emptyState, sampleRow } from './views.js'
-import { curatedTag, examples } from './examples.js'
+import { curatedTag as sourceTag, examples as originals, englishExamples } from './examples.js'
+import { localize, t } from './i18n.js'
+import { createQuickAccess } from './quick.js'
+import { setupLibraryTools, showStarters } from './library-tools.js'
 
 const show = (id, visible) => { $(id).hidden = !visible }
-for (const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.getAttribute('data-icon')))
+let curatedTag = sourceTag, examples = originals
 const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'
 $('copy-keys').textContent = mod + 'C'
 document.querySelector('.save-keys').textContent = mod + 'Enter'
@@ -35,14 +38,14 @@ function notice(message = '', type = 'info') {
   if (message) noticeTimer = setTimeout(() => show('notice', false), type === 'info' ? 2200 : 8000)
 }
 function report(error) {
-  notice(error.message || '操作失败，请重试', 'error')
+  notice(error.message || t('操作失败，请重试', 'Something went wrong. Try again.'), 'error')
 }
 const itemById = (lib, id) => lib.items.find(i => i.id === id)
 function ensureFresh(lib, item) {
   const current = itemById(lib, item.id)
   if (!current || current.title !== item.title || current.body !== item.body ||
       current.tags.length !== item.tags.length || current.tags.some((tag, i) => tag !== item.tags[i])) {
-    throw new Error('这条提示词已在别处修改。请先保留草稿，再返回列表。')
+    throw new Error(t('这条提示词已在别处修改。请先保留草稿，再返回列表。', 'This prompt changed in another window. Copy your draft before returning to the list.'))
   }
 }
 async function update(key, change, after, fail = report) {
@@ -71,13 +74,13 @@ function allTags() {
 }
 
 function orderError() {
-  const message = '无法保存排序，请重新调整后重试'
+  const message = t('无法保存排序，请重新调整后重试', 'Could not save this order. Try moving the item again.')
   if ($('tag-picker').open) {
     $('tag-tip').classList.add('danger')
     $('tag-tip').textContent = message
   }
   if (!$('notice').hidden && !$('undo').hidden) {
-    notice('已删除提示词。' + message, 'undo')
+    notice(t('已删除提示词。', 'Prompt deleted. ') + message, 'undo')
     $('notice').classList.add('error')
   } else notice(message, 'error')
 }
@@ -89,14 +92,33 @@ function renderTags() {
 const tagOrder = orderPreference(window.orca.storage, 'tagOrder', reconcileTags, renderTags, orderError)
 const pinOrder = orderPreference(window.orca.storage, 'pinnedOrder', reconcilePins, () => {
   if (view !== 'list') return
+  quick.sync()
   const active = document.activeElement
   const row = active?.closest('.row')
   const id = row ? Number(row.getAttribute('data-id')) : visible[selected]?.id
   renderList(id, active?.getAttribute('data-action') || null, true)
 }, orderError)
+let libraryFresh = false
+const quick = createQuickAccess({
+  storage: window.orca.storage,
+  items: () => orderPinned(library.items, pinOrder.value),
+  notify: message => notice(message, 'error'),
+  activate(item) {
+    // Clipboard access must stay synchronous with the user's key press.
+    if (store.checkingForChanges || !libraryFresh || itemById(library, item.id) !== item) {
+      notice(t('提示词库正在重新读取，请稍后重试。', 'Refreshing the library. Try again in a moment.'), 'error')
+      if (!store.checkingForChanges) void refresh()
+      return
+    }
+    if (fields(item.body).length) openReader(item, true)
+    else copyItem(item, item.body, $('quick'), t('已复制「' + item.title + '」', 'Copied “' + item.title + '”'))
+  }
+})
 function syncOrders() {
   tagOrder.sync(allTags())
   pinOrder.sync(library.items.filter(item => item.pinned).map(item => item.id))
+  libraryFresh = true
+  quick.sync()
 }
 const picker = createTagPicker(tag => {
   activeTag = tag
@@ -110,7 +132,8 @@ function focusActiveTag() {
   const active = $('tags-list').querySelector('[aria-pressed=true]')
   if (active instanceof HTMLButtonElement) active.focus({ preventScroll: true })
 }
-const editorTags = createEditorTags(() => tagOrder.value)
+/** @type {ReturnType<typeof createEditorTags>} */
+let editorTags
 
 const cancelPinDrag = enableReorder($('list'), '.row:has([data-action=move])', (from, to) => {
   const ids = visible.filter(item => item.pinned).map(item => item.id)
@@ -166,9 +189,9 @@ function showImported() {
 }
 function importCounts({ added, tagged }) {
   const counts = []
-  if (added) counts.push('新增 ' + added + ' 条')
-  if (tagged) counts.push('补标签 ' + tagged + ' 条')
-  return counts.join('，')
+  if (added) counts.push(t(`新增 ${added} 条`, `${added} new`))
+  if (tagged) counts.push(t(`补标签 ${tagged} 条`, `${tagged} to tag`))
+  return counts.join(t('，', ', '))
 }
 async function importCurated() {
   let result
@@ -178,7 +201,7 @@ async function importCurated() {
     return result.library
   }, () => {
     showImported()
-    notice(importCounts(result) || '已全部导入')
+    notice(t(importCounts(result) || '已全部导入', 'Collection imported'))
   })
   if (view === 'samples') $('import-curated').focus({ preventScroll: true })
 }
@@ -189,20 +212,20 @@ function previewCurated() {
     const counts = importCounts(mergeCurated(library, examples, curatedTag))
     action.disabled = false
     action.classList.toggle('primary', !!counts)
-    action.replaceChildren(icon(counts ? 'import' : 'book'), counts ? '全部导入' : '查看已导入')
+    action.replaceChildren(icon(counts ? 'import' : 'book'), counts ? t('全部导入', 'Import all') : t('查看已导入', 'In library'))
     action.onclick = counts ? importCurated : showImported
     summary.className = ''
     summary.replaceChildren(node('span', 'tag', curatedTag),
-      node('span', '', counts ? '将' + counts : examples.length + ' 条均已导入'))
+      node('span', '', counts ? t('将' + counts, counts) : t(`${examples.length} 条均已导入`, 'All imported')))
   } catch (error) {
     action.disabled = true
-    action.replaceChildren(icon('import'), '全部导入')
+    action.replaceChildren(icon('import'), t('全部导入', 'Import all'))
     summary.className = 'danger'
-    summary.textContent = error.message + '，仍可预览和复制。'
+    summary.textContent = error.message + t('，仍可预览和复制。', ' You can still preview and copy.')
   }
 }
 function browseSamples() {
-  openView('samples', '精选提示词')
+  openView('samples', t('精选提示词', 'Featured'))
   previewCurated()
   const list = $('sample-list')
   if (!list.childElementCount) list.append(...examples.map(renderSample))
@@ -234,21 +257,23 @@ function welcome() {
   const box = node('div', 'welcome')
   const intro = node('div', 'intro')
   const section = node('div', 'section')
-  const all = button('浏览全部精选提示词', null, null, '全部 ' + examples.length + ' 条')
+  const all = button(t('浏览全部精选提示词', 'Browse all featured prompts'), null, null, t(`全部 ${examples.length} 条`, `All ${examples.length}`))
   all.id = 'browse-all'
   all.append(icon('arrow'))
   all.onclick = browseSamples
-  section.append(icon('book'), node('h2', '', '精选提示词'), all)
-  intro.append(section, node('p', '', '整理自数字生命卡兹克在 X 的分享'))
-  const bring = button('导入 JSON', 'import', null, '导入 JSON 备份')
+  section.append(icon('book'), node('h2', '', t('精选提示词', 'Featured')), all)
+  intro.append(section, node('p', '', t('整理自数字生命卡兹克在 X 的分享', 'Adapted from @Khazix0918 on X')))
+  const bring = button(t('导入 JSON', 'Import JSON'), 'import', null, t('导入 JSON 备份', 'Import a JSON backup'))
   bring.onclick = openImport
-  box.append(intro, ...examples.slice(0, 5).map(renderSample), bring)
+  const starter = button(t('试用填空模板', 'Try a starter template'), 'brace', null, t('试用填空模板', 'Try a starter template'))
+  starter.onclick = () => showStarters(item => openReader(item, true))
+  box.append(intro, ...examples.slice(0, 5).map(renderSample), starter, bring)
   return box
 }
 function setCompact(value) {
   compact = value
   $('compact').setAttribute('aria-pressed', String(value))
-  $('compact').title = value ? '显示正文摘要' : '切换紧凑视图'
+  $('compact').title = value ? t('显示正文摘要', 'Show excerpts') : t('切换紧凑视图', 'Use compact view')
   $('list').classList.toggle('compact', value)
 }
 $('compact').onclick = async () => {
@@ -258,7 +283,7 @@ $('compact').onclick = async () => {
   try {
     await window.orca.storage.set('compact', compact)
   } catch {
-    notice('视图已切换，但未能保存偏好', 'error')
+    notice(t('视图已切换，但未能保存偏好', 'View changed, but the setting could not be saved.'), 'error')
   }
 }
 function resetFilters() {
@@ -285,7 +310,7 @@ function renderList(focusId, action = 'copy', keepScroll = false) {
   if (!library.items.length) {
     list.replaceChildren(welcome())
   } else if (!visible.length) {
-    list.replaceChildren(emptyState('没有匹配的提示词', '换个关键词，或清除当前筛选。', '清除筛选', () => {
+    list.replaceChildren(emptyState(t('没有匹配的提示词', 'No matching prompts'), t('换个关键词，或清除当前筛选。', 'Try another word or clear the filters.'), t('清除筛选', 'Clear filters'), () => {
       resetFilters()
       renderList()
       $('search').focus()
@@ -304,7 +329,7 @@ function renderList(focusId, action = 'copy', keepScroll = false) {
   }
 }
 const timers = new WeakMap()
-function copyItem(item, text, target, message = '已复制到剪贴板') {
+function copyItem(item, text, target, message = t('已复制到剪贴板', 'Copied to clipboard')) {
   if (!copyPlain(text)) {
     $('manual').value = text
     $('fallback').showModal()
@@ -320,7 +345,7 @@ function copyItem(item, text, target, message = '已复制到剪贴板') {
     target.querySelector('svg')?.replaceWith(icon(symbol))
   }, 1600))
   notice(message)
-  if (item?.id) update(Symbol(), lib => recordCopy(lib, item.id), null, () => notice('已复制，但未能保存最近使用顺序', 'error'))
+  if (item?.id) update(Symbol(), lib => recordCopy(lib, item.id), null, () => notice(t('已复制，但未能保存最近使用顺序', 'Copied, but the recent order could not be saved.'), 'error'))
 }
 $('done').onclick = () => $('fallback').close()
 $('fallback').onclose = () => { $('manual').value = '' }
@@ -415,7 +440,7 @@ $('new').onclick = () => openEditor()
 function openEditor(item) {
   editing = item
   const initial = item?.source ? curatedContent(item, curatedTag) : item
-  openView('edit', item?.id ? '编辑提示词' : '新建提示词')
+  openView('edit', item?.id ? t('编辑提示词', 'Edit prompt') : t('新建提示词', 'New prompt'))
   $('title').value = initial?.title ?? ''
   $('body').value = initial?.body ?? ''
   editorTags.reset(initial?.tags)
@@ -426,11 +451,21 @@ function openEditor(item) {
 $('insert-field').onclick = () => {
   const body = $('body')
   const { selectionStart: start, selectionEnd: end } = body
-  const name = body.value.slice(start, end) || '字段名'
+  const name = body.value.slice(start, end) || t('字段名', 'field')
   body.setRangeText('{{' + name + '}}', start, end)
   body.focus()
   body.setSelectionRange(start + 2, start + 2 + name.length)
 }
+// Built-in required-field messages follow Chromium's locale, which may
+// differ from the language the user chose in Orca.
+$('editor').addEventListener('invalid', event => {
+  event.preventDefault()
+  const missingTitle = $('title').validity.valueMissing
+  const field = missingTitle ? $('title') : $('body')
+  if (event.target !== field) return
+  field.focus()
+  notice(missingTitle ? t('请填写标题', 'Enter a title.') : t('请填写正文', 'Enter the prompt text.'), 'error')
+}, true)
 $('editor').onsubmit = e => {
   e.preventDefault()
   if (!editorTags.validate()) return
@@ -442,7 +477,7 @@ $('editor').onsubmit = e => {
       return result.library
     }, () => {
       goHome(result.ids[0])
-      notice(result.unchanged ? '已在我的库中' : '已保存')
+      notice(result.unchanged ? t('已在我的库中', 'Already in your library') : t('已保存', 'Saved'))
     })
   }
   const [title, body] = draft()
@@ -458,11 +493,11 @@ $('editor').onsubmit = e => {
     if (original) ensureFresh(lib, original)
     focus = original?.id ?? lib.nextId
     return savePrompt(lib, { id: original?.id, ...content })
-  }, () => { goHome(focus); notice('已保存') })
+  }, () => { goHome(focus); notice(t('已保存', 'Saved')) })
 }
 $('remove').onclick = () => {
   if (draftChanged()) {
-    notice('有未保存的修改，请先保存或取消编辑。', 'error')
+    notice(t('有未保存的修改，请先保存或取消编辑。', 'Save or discard your edits before deleting.'), 'error')
     return
   }
   const item = editing
@@ -476,7 +511,7 @@ $('remove').onclick = () => {
   }, () => {
     removed = deleted
     goHome()
-    notice('已删除提示词', 'undo')
+    notice(t('已删除提示词', 'Prompt deleted'), 'undo')
   })
 }
 $('undo').onclick = () => {
@@ -485,22 +520,22 @@ $('undo').onclick = () => {
     if (item.pinned && pinSlot >= 0) pinOrder.set(restoreSlot(pinOrder.value, item.id, pinSlot))
     removed = null
     renderList(item.id)
-    notice('已恢复')
+    notice(t('已恢复', 'Restored'))
   })
 }
 
 function openReader(item, withFields) {
   editing = item
-  $('edit-preview').replaceChildren(icon('edit'), item.id ? '编辑' : '存入我的库')
-  openView(withFields ? 'fill' : 'preview', withFields ? '填空复制' : '预览')
+  $('edit-preview').replaceChildren(icon('edit'), item.id ? t('编辑', 'Edit') : t('存入我的库', 'Save to library'))
+  openView(withFields ? 'fill' : 'preview', withFields ? t('填空复制', 'Fill in') : t('预览', 'Preview'))
   $('prompt-title').textContent = item.title
   show('sample-actions', !!item.source)
   if (item.source) {
-    $('credit').textContent = '数字生命卡兹克 · ' + (item.quoted ? '原文节选' : '整理版')
-    $('source').onclick = () => copyItem(null, item.source, $('source'), '已复制原帖链接')
+    $('credit').textContent = t('数字生命卡兹克 · ' + (item.quoted ? '原文节选' : '整理版'), 'Adapted from @Khazix0918')
+    $('source').onclick = () => copyItem(null, item.source, $('source'), t('已复制原帖链接', 'Source link copied'))
   }
-  $('preview-label').textContent = withFields ? '复制预览' : '正文'
-  $('copy-preview').replaceChildren(icon('copy'), withFields ? '复制结果' : '复制正文')
+  $('preview-label').textContent = withFields ? t('复制预览', 'Preview') : t('正文', 'Prompt')
+  $('copy-preview').replaceChildren(icon('copy'), withFields ? t('复制结果', 'Copy result') : t('复制正文', 'Copy prompt'))
   $('fields').replaceChildren()
   const inputs = []
   if (withFields) {
@@ -508,7 +543,7 @@ function openReader(item, withFields) {
       const label = node('label', '', name)
       const input = node('textarea', 'field-value')
       input.rows = 1
-      input.placeholder = '填写' + name
+      input.placeholder = t('填写' + name, 'Enter ' + name)
       input.oninput = refresh
       label.append(input)
       $('fields').append(label)
@@ -531,11 +566,11 @@ $('copy-preview').onclick = () => copyItem(editing, $('preview').textContent, $(
 $('duplicate').onclick = () => {
   const { title, body, tags } = editing
   const names = new Set(library.items.map(item => item.title))
-  let name = title + '（副本）'
-  for (let i = 2; names.has(name); i++) name = title + '（副本 ' + i + '）'
+  let name = title + t('（副本）', ' (copy)')
+  for (let i = 2; names.has(name); i++) name = title + t(`（副本 ${i}）`, ` (copy ${i})`)
   // Pass content only. The original id, pin and fill-in values belong to the source.
   openEditor({ title: name, body, tags: [...tags] })
-  $('heading').textContent = '另存为新提示词'
+  $('heading').textContent = t('另存为新提示词', 'Save a copy')
   $('title').select()
 }
 
@@ -579,7 +614,7 @@ function bindMenu(triggerId, menuId) {
 }
 const closeTools = bindMenu('tools', 'menu')
 const closePromptTools = bindMenu('prompt-tools', 'prompt-menu')
-$('help').onclick = () => openView('guide', '使用技巧')
+$('help').onclick = () => openView('guide', t('使用技巧', 'Tips'))
 $('export').onclick = async () => {
   try {
     const response = await window.orca.files.saveAs({
@@ -587,14 +622,14 @@ $('export').onclick = async () => {
       mimeType: 'application/json',
       data: JSON.stringify(library, null, 2)
     })
-    if (response.status === 'saved') notice('已导出 ' + library.items.length + ' 条提示词')
+    if (response.status === 'saved') notice(t(`已导出 ${library.items.length} 条提示词`, `Exported ${library.items.length}`))
   } catch {
-    notice('导出失败，请检查保存位置后重试', 'error')
+    notice(t('导出失败，请检查保存位置后重试', 'Export failed. Check the destination and try again.'), 'error')
   }
 }
 let fileEpoch = 0
 function openImport() {
-  openView('import', '导入提示词')
+  openView('import', t('导入提示词', 'Import prompts'))
   review('')
 }
 $('import').onclick = openImport
@@ -607,8 +642,9 @@ function review(text) {
   try {
     const data = parseImport(text)
     const { library: merged, added, skipped } = mergeLibrary(library, data)
-    if (new TextEncoder().encode(JSON.stringify(merged)).length > MAX_LIBRARY_BYTES) throw new Error('合并后超过 1 MiB，请减少条目。')
-    summary.append(node('strong', '', '新增 ' + added + ' 条，跳过 ' + skipped + ' 条重复内容'))
+    if (new TextEncoder().encode(JSON.stringify(merged)).length > MAX_LIBRARY_BYTES) throw new Error(t('合并后超过 1 MiB，请减少条目。', 'This would exceed 1 MiB. Import fewer prompts.'))
+    summary.append(node('strong', '', t(`新增 ${added} 条，跳过 ${skipped} 条重复内容`,
+      `${added} new, ${skipped} duplicates skipped`)))
     for (const item of merged.items.slice(library.items.length, library.items.length + 4)) {
       summary.append(node('p', '', item.title))
     }
@@ -631,11 +667,11 @@ $('import-file').onchange = async () => {
   $('import-json').value = ''
   review('')
   try {
-    if (file.size > 8 * MAX_LIBRARY_BYTES) throw new Error('文件过大，请选择 8 MiB 以内的 JSON 文件。')
+    if (file.size > 8 * MAX_LIBRARY_BYTES) throw new Error(t('文件过大，请选择 8 MiB 以内的 JSON 文件。', 'Choose a JSON file up to 8 MiB.'))
     const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
     if (token === fileEpoch && view === 'import') review(text)
   } catch {
-    if (token === fileEpoch) notice('请选择 8 MiB 以内的 UTF-8 JSON 文件，或直接粘贴内容。', 'error')
+    if (token === fileEpoch) notice(t('请选择 8 MiB 以内的 UTF-8 JSON 文件，或直接粘贴内容。', 'Choose a UTF-8 JSON file up to 8 MiB, or paste the text.'), 'error')
   }
 }
 $('merge').onclick = () => {
@@ -649,7 +685,7 @@ $('merge').onclick = () => {
     resetFilters()
     goHome()
     $('list').scrollTop = 0
-    notice('已导入 ' + result.added + ' 条提示词')
+    notice(t(`已导入 ${result.added} 条提示词`, `Imported ${result.added}`))
   })
 }
 
@@ -687,7 +723,8 @@ document.addEventListener('keydown', e => {
     }
     return
   }
-  if (!ready || !$('menu').hidden || e.ctrlKey || e.altKey || e.metaKey) return
+  if (!ready || !$('menu').hidden) return
+  if (quick.handleKey(e) || e.ctrlKey || e.altKey || e.metaKey) return
   if (e.key === '/' && e.target !== $('search') && library.items.length) {
     e.preventDefault()
     $('search').focus()
@@ -709,6 +746,7 @@ document.addEventListener('keydown', e => {
 
 async function refresh() {
   const seq = ++readEpoch
+  libraryFresh = false
   try {
     const fresh = await store.read()
     if (seq !== readEpoch) return
@@ -726,15 +764,22 @@ async function refresh() {
     if (ready) return report(error)
     show('filters', false)
     show('shortcuts', false)
-    $('list').replaceChildren(emptyState('暂时无法打开提示词库', error.message, '重试', refresh))
+    $('list').replaceChildren(emptyState(t('暂时无法打开提示词库', 'Could not open your library'), error.message, t('重试', 'Try again'), refresh))
   }
 }
 async function start() {
-  const [isCompact] = await Promise.all([
-    window.orca.storage.get('compact').catch(() => false),
-    tagOrder.load(),
-    pinOrder.load()
-  ])
+  // Orca sends its locale with the frame handshake. Before then orca.locale
+  // may still report the browser language instead of the host preference.
+  const isCompact = await window.orca.storage.get('compact').catch(() => false)
+  localize(window.orca.locale || navigator.language)
+  editorTags = createEditorTags(() => tagOrder.value)
+  curatedTag = t(sourceTag, 'Khazix prompts')
+  examples = t(originals, englishExamples)
+  for (const el of document.querySelectorAll('[data-icon]')) el.prepend(icon(el.getAttribute('data-icon')))
+  setupLibraryTools({ closeMenu: closeTools, onFill: item => openReader(item, true) })
+  $('quick').onclick = () => { if (ready) quick.open() }
+  document.body.hidden = false
+  await Promise.all([tagOrder.load(), pinOrder.load(), quick.load()])
   setCompact(isCompact === true)
   store.watch(refresh)
   await refresh()

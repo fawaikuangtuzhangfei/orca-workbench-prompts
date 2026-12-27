@@ -2,6 +2,7 @@ import { moveVisible } from './order.js'
 import { enableReorder } from './reorder.js'
 import { byId as $, button, moveHandle, node } from './views.js'
 import { icon } from './icons.js'
+import { t } from './i18n.js'
 
 export function createTagPicker(onSelect, onOrder) {
   const bar = $('tag-bar')
@@ -14,7 +15,8 @@ export function createTagPicker(onSelect, onOrder) {
   let tags = [], active = '', lastWidth = 0
 
   function chip(name) {
-    const el = button(name || '全部', null, null, name || '全部')
+    const label = name || t('全部', 'All')
+    const el = button(label, null, null, label)
     el.setAttribute('aria-pressed', String(name === active))
     el.onclick = () => onSelect(name)
     return el
@@ -22,9 +24,9 @@ export function createTagPicker(onSelect, onOrder) {
 
   function more(count) {
     opener.hidden = tags.length < 2
-    opener.title = count ? '更多标签，另有 ' + count + ' 个' : '调整标签顺序'
+    opener.title = count ? t(`更多标签，另有 ${count} 个`, `More tags (${count})`) : t('调整标签顺序', 'Reorder tags')
     opener.setAttribute('aria-label', opener.title)
-    if (count) opener.replaceChildren('更多 ' + count, icon('down'))
+    if (count) opener.replaceChildren(t('更多 ', 'More ') + count, icon('down'))
     else opener.replaceChildren(icon('sort'))
   }
 
@@ -104,13 +106,13 @@ export function createTagPicker(onSelect, onOrder) {
       const row = node('div', 'tag-option')
       const grip = moveHandle(tag)
       grip.disabled = !!term
-      if (term) grip.title = '清空查找内容后拖动排序'
+      if (term) grip.title = t('清空查找内容后拖动排序', 'Clear the search to drag tags')
       const select = button(tag, null, null, tag)
       select.className = 'tag-select'
       select.setAttribute('aria-pressed', String(tag === active))
       if (tag === active) select.append(icon('check'))
       select.onclick = () => choose(tag)
-      const first = button('将「' + tag + '」移到最前', 'top')
+      const first = button(t(`将「${tag}」移到最前`, `Move “${tag}” to the top`), 'top')
       first.className = 'tag-first'
       first.disabled = index === 0
       first.onclick = () => move(index, 0, '.tag-first')
@@ -119,8 +121,8 @@ export function createTagPicker(onSelect, onOrder) {
     })
     $('tag-count').textContent = term ? rows.length + ' / ' + tags.length : String(tags.length)
     tip.classList.remove('danger')
-    tip.textContent = term ? '点标签筛选，点箭头移到最前' : '拖动手柄，或用 ↑ ↓ 排序'
-    options.replaceChildren(...(rows.length ? rows : [node('p', 'muted', '没有匹配的标签')]))
+    tip.textContent = term ? t('点标签筛选，点箭头移到最前', 'Choose a tag to filter, or use the arrow to move it to the top.') : t('拖动手柄，或用 ↑ ↓ 排序', 'Drag a handle or use ↑ and ↓ to reorder.')
+    options.replaceChildren(...(rows.length ? rows : [node('p', 'muted', t('没有匹配的标签', 'No matching tags'))]))
   }
 
   function render(ordered, selected) {

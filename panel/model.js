@@ -1,3 +1,5 @@
+import { t } from './i18n.js'
+
 /** @typedef {{title: string, body: string, tags: string[]}} Content */
 /** @typedef {Content & {id: number, pinned: boolean}} Prompt */
 /** @typedef {{version: 1, nextId: number, items: Prompt[]}} Library */
@@ -21,12 +23,12 @@ function isId(value) {
 
 /** @param {unknown} title @param {unknown} body @param {unknown} tags @returns {Content} */
 function content(title, body, tags) {
-  if (typeof title !== 'string' || !title.trim()) throw new Error('请填写标题')
-  if (typeof body !== 'string' || !body.trim()) throw new Error('请填写正文')
-  if (!Array.isArray(tags)) throw new Error('标签格式有误')
+  if (typeof title !== 'string' || !title.trim()) throw new Error(t('请填写标题', 'Enter a title.'))
+  if (typeof body !== 'string' || !body.trim()) throw new Error(t('请填写正文', 'Enter the prompt text.'))
+  if (!Array.isArray(tags)) throw new Error(t('标签格式有误', 'Invalid tag format.'))
   const unique = new Map()
   for (const raw of tags) {
-    if (typeof raw !== 'string') throw new Error('标签必须是文字')
+    if (typeof raw !== 'string') throw new Error(t('标签必须是文字', 'Tags must be text.'))
     const tag = raw.trim()
     const key = tag.toLowerCase()
     if (tag && !unique.has(key)) unique.set(key, tag)
@@ -38,17 +40,19 @@ function content(title, body, tags) {
 /** @param {unknown} value @param {boolean} allowLegacy @returns {Library} */
 function decode(value, allowLegacy) {
   if (!isRecord(value) || !Array.isArray(value.items) || !isId(value.nextId)) {
-    throw new Error('提示词库格式有误，请检查文件')
+    throw new Error(t('提示词库格式有误，请检查文件', 'Invalid library format. Check the file.'))
   }
   const legacy = allowLegacy && !Object.hasOwn(value, 'version')
-  if (!legacy && value.version !== 1) throw new Error('暂不支持这个提示词库版本')
+  if (!legacy && value.version !== 1) throw new Error(t('暂不支持这个提示词库版本', 'Unsupported library version.'))
   const nextId = value.nextId
   const ids = new Set()
   const items = Array.from(value.items, (item, index) => {
     if (!isRecord(item) || !isId(item.id) || item.id >= nextId || ids.has(item.id)) {
-      throw new Error(`第 ${index + 1} 条提示词的编号无效或重复`)
+      throw new Error(t(`第 ${index + 1} 条提示词的编号无效或重复`, `Prompt ${index + 1} has an invalid or duplicate ID.`))
     }
-    if (typeof item.pinned !== 'boolean') throw new Error(`第 ${index + 1} 条提示词的置顶状态有误`)
+    if (typeof item.pinned !== 'boolean') {
+      throw new Error(t(`第 ${index + 1} 条提示词的置顶状态有误`, `Prompt ${index + 1} has an invalid pin state.`))
+    }
     ids.add(item.id)
     const tags = legacy && item.tags === undefined ? [] : item.tags
     return { id: item.id, pinned: item.pinned, ...content(item.title, item.body, tags) }
@@ -67,14 +71,14 @@ export function parseImport(text) {
   try {
     value = JSON.parse(text.trim())
   } catch {
-    throw new Error('无法解析 JSON，请检查文件或粘贴完整内容')
+    throw new Error(t('无法解析 JSON，请检查文件或粘贴完整内容', 'Invalid JSON. Check the file or paste the full backup.'))
   }
   return decode(value, true)
 }
 
 /** @param {number} nextId */
 function allocate(nextId) {
-  if (nextId >= MAX_ID) throw new Error('提示词编号已用完')
+  if (nextId >= MAX_ID) throw new Error(t('提示词编号已用完', 'No more prompt IDs are available.'))
   return nextId
 }
 
@@ -150,7 +154,7 @@ export function mergeCurated(current, entries, sourceTag) {
 /** @param {Library} lib @param {number} id */
 function indexOf(lib, id) {
   const index = lib.items.findIndex(item => item.id === id)
-  if (index < 0) throw new Error('这条提示词已不存在')
+  if (index < 0) throw new Error(t('这条提示词已不存在', 'This prompt no longer exists.'))
   return index
 }
 
@@ -194,7 +198,7 @@ export function deletePrompt(lib, id) {
 /** @param {Library} lib @param {Prompt} item @param {number} index */
 export function restorePrompt(lib, item, index) {
   if (lib.items.some(existing => existing.id === item.id) || item.id >= lib.nextId) {
-    throw new Error('提示词库已变更，无法撤销删除')
+    throw new Error(t('提示词库已变更，无法撤销删除', 'Could not undo this deletion. The library has changed.'))
   }
   const items = [...lib.items]
   items.splice(Math.max(0, index), 0, item)

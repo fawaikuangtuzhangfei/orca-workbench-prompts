@@ -139,6 +139,25 @@ def exercise(page):
     # After the reload, neither saving a copy nor picking a tag touches the clipboard.
     assert page.evaluate("fixture.trustedCopies") == 0
 
+    # Run through a real keyboard event and clipboard write on both platforms.
+    original = page.locator(ROWS).first.get_attribute("data-id")
+    page.evaluate(
+        """id => sessionStorage.setItem('quickSlots',
+            JSON.stringify([null, null, id, ...Array(6).fill(null)]))""",
+        int(original),
+    )
+    page.reload()
+    expect(search).to_be_focused()
+    page.keyboard.press("Alt+q")
+    expect(page.locator("#quick-search")).to_be_focused()
+    page.keyboard.press("Escape")
+    page.keyboard.press("Alt+3")
+    expect(field).to_be_focused()
+    assert page.evaluate("fixture.trustedCopies") == 0
+    field.fill("Service.run")
+    page.keyboard.press(SHORTCUT)
+    check_copy(page, 1, prompt.replace("{{方法}}", "Service.run"))
+
 
 def main():
     with sync_playwright() as playwright:

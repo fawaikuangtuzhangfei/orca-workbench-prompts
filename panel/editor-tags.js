@@ -1,5 +1,6 @@
 import { byId as $, button, node } from './views.js'
 import { icon } from './icons.js'
+import { t } from './i18n.js'
 
 // Keep imported tags intact, including commas and line breaks. Only parse
 // separators in newly entered text, never in the selected values.
@@ -24,7 +25,7 @@ export function createEditorTags(orderedTags) {
   function validate() {
     if (!pending()) return true
     help.classList.add('danger')
-    help.textContent = '请确认标签，或按 Esc 清空'
+    help.textContent = t('请确认标签，或按 Esc 清空', 'Confirm the tag or press Esc to clear.')
     input.focus()
     return false
   }
@@ -37,7 +38,7 @@ export function createEditorTags(orderedTags) {
 
   function renderChips() {
     chips.replaceChildren(...currentTags().map(tag => {
-      const remove = button('移除标签 ' + tag)
+      const remove = button(t('移除标签 ', 'Remove tag ') + tag)
       remove.append(node('span', '', tag), icon('close'))
       remove.onclick = () => {
         selected.delete(tag.toLowerCase())
@@ -88,7 +89,7 @@ export function createEditorTags(orderedTags) {
     let exact = -1
     function option(tag, create = false) {
       const checked = selected.has(tag.toLowerCase())
-      const label = create ? '新建「' + tag + '」' : tag
+      const label = create ? t(`新建「${tag}」`, `Create “${tag}”`) : tag
       const row = node('div', create ? 'create' : '')
       row.title = label
       row.setAttribute('role', 'option')

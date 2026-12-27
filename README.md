@@ -1,8 +1,12 @@
 # PromptKit · 提示词工具箱
 
-在 Orca 右侧栏里搜索、整理和复制常用提示词。所有项目共用一个本地库。搜索优先显示标题匹配的条目，改写时可以保留原版。
+[Open in Orca / 社区安装](https://orca.dev/plugins/fawaikuangtuzhangfei/orca-workbench-prompts) · [English guide](#english) · [反馈 / Feedback](https://github.com/fawaikuangtuzhangfei/orca-workbench-prompts/issues/new)
 
-![搜索性能时标题匹配优先，另存新提示词时可多选标签](assets/library.png)
+Search your local prompt library, fill in a template and copy the result. Keep nine favorites a shortcut away in the Orca sidebar.
+
+在 Orca 侧栏搜索提示词，填空后预览，确认再复制。给常用提示词分配固定编号，切换项目后照样能用。面板打开时跟随 Orca 的界面语言，中文环境显示简体中文，其他环境显示英文。个人内容始终保持原样。
+
+![搜索代码评审模板，填空并复制结果。Search, fill and copy a review prompt.](assets/demo.gif)
 
 **11 条精选提示词可直接复制，也能一键导入个人库。** 内容整理自数字生命卡兹克（@Khazix0918）在 X 的两篇分享，包含 10 条 Agent 工作方法和「100 倍性能挑战」。
 
@@ -11,10 +15,22 @@
 需要 Orca 桌面版 1.4.291 或以上。在 **Settings → Plugins** 搜索 **PromptKit**，确认发布者为 `fawaikuangtuzhangfei`，或打开 [Orca 社区插件页](https://orca.dev/plugins/fawaikuangtuzhangfei/orca-workbench-prompts)。也可以通过命令行安装。
 
 ```sh
-orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.5.0 --json
+orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.6.0 --json
 ```
 
 命令行会显示本次安装的权限和确认命令。确认执行方式为 `sandboxed-ui`、权限仅为 `storage:own`，再执行 Orca 返回的确认命令。安装后在右侧栏点书本图标打开 PromptKit。已有用户直接更新即可，插件标识保持不变。
+
+## 快速调用
+
+在个人库里，点搜索框旁的**闪电**，或按 Windows / Linux 的 `Alt+Q`、Mac 的 `⌥Q`。即使列表按标签筛选，快速调用仍会搜索整个个人库。
+
+1. 输入关键词，用 ↑ ↓ 选中结果。按 Enter 复制普通提示词，遇到模板会先打开填空页。
+2. 点提示词右侧的键盘图标或编号，选一个位置。也可以在搜索框按 Tab 再按 Enter 设置。已有其他提示词占用时，会先问你是否替换。
+3. 回到列表，按 `Alt+1` 到 `Alt+9`，Mac 用 `⌥1` 到 `⌥9`。移除一个快捷键，其他编号保持不变。
+
+快捷键只在 PromptKit 列表或快速调用窗口获得焦点时生效。编辑、填空和其他应用中的输入不会触发它们。若系统占用了组合键，可用鼠标点闪电再点提示词。
+
+![固定编号与快捷调用。Quick access keeps shortcuts independent of pin order.](assets/library.png)
 
 ## 找到提示词，改出自己的版本
 
@@ -23,8 +39,6 @@ orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.5.0 --json
 - **多选标签**　编辑时点标签输入框，候选按首页的自定义顺序排列。输入关键词后选中已有标签或点新建，支持方向键和回车。一次粘贴多个标签可用中文或英文逗号分隔。点已选标签可移除它。
 
 ## 让常用内容留在手边
-
-![拖动置顶提示词排序，在标签面板中搜索和整理标签](assets/cover.png)
 
 - **找标签**　点「更多」查看全部标签，输入名字就能查找。选中的标签会显示在顶栏。点「全部」恢复原来的排列，提示词搜索词会保留。
 - **排标签**　点「更多」或标签栏右侧的排序图标，拖动左侧手柄，或点右侧箭头把标签移到最前。新标签排在末尾。
@@ -37,7 +51,7 @@ orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.5.0 --json
 
 ![从精选列表一键导入，再用「卡兹克提示词」标签查看个人库中的条目](assets/curated.png)
 
-首次使用，点首页的「全部 11 条」。已有个人提示词时，点顶栏的「精选」。
+首次使用，点首页的「全部 11 条」。已有个人提示词时，点顶栏的「精选」。英文界面提供同一组主题的英文整理版。导入仅处理当前语言的版本，中文和英文可以同时保存在个人库。
 
 **全部导入**会把精选保存到当前用户的本地库，并自动选中「卡兹克提示词」标签。新条目还保留用途标签，例如「排查」或「性能」。点「全部」可以回到完整个人库。安装和升级不会自动添加条目。
 
@@ -51,15 +65,17 @@ orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.5.0 --json
 
 ## 个人模板
 
+在右上角 **··· → 填空模板** 里直接试用「代码评审」「定位故障」「工作交接」。这三套模板由 PromptKit 提供，和上面的精选分开。点「存入我的库」可以编辑后保存原模板。本次填入的值只用于预览和复制。
+
 如果经常只改一个模块名，可以在自己的提示词里加入填空字段。
 
 > 请检查 {{模块名}} 的这次改动，重点关注 {{风险点}}。按严重程度列出问题，并给出验证 {{模块名}} 的测试步骤。
 
 同名字段只填一次。**填空**只替换本次复制的内容，**复制正文**会原样保留 `{{模块名}}` 等标记。选中正文中的文字再点「插入填空」，即可把它变成字段。
 
-## 常用操作
+![同名字段只填一次。Fill each field once and preview the result in English or Chinese.](assets/views.png)
 
-![PromptKit 的摘要与紧凑视图](assets/views.png)
+## 常用操作
 
 | 操作 | 用法 |
 | --- | --- |
@@ -75,9 +91,10 @@ orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.5.0 --json
 
 ## 本地数据
 
-- 沙箱面板只使用自己的 JSON 存储，不访问项目、终端或聊天记录，不联网。只有你主动粘贴到标签框时，才会解析粘贴的文字。插件不会主动读取剪贴板或自动发送内容。备份和提示词为明文，请勿存放密钥。
+- 沙箱面板只使用自己的 JSON 存储，不访问项目、终端或聊天记录，不主动联网或读取剪贴板，也不会自动粘贴、发送或执行提示词。备份和提示词为明文，请勿存放密钥。
+- 选择 **··· → 意见反馈** 时，Orca 会尝试用浏览器打开 [GitHub 反馈表单](https://github.com/fawaikuangtuzhangfei/orca-workbench-prompts/issues/new)。链接不附带提示词、日志或工作区信息。提交后内容公开，请先隐去私人信息。
 - 在「导入提示词」中选择 UTF-8 JSON 文件或粘贴内容，检查新增数量后确认。首次恢复保留顺序和置顶。合并时标题与正文都相同的条目会跳过，同名但不同内容的条目会保留。
-- 标签和置顶项的排列会自动保存在本机。JSON 备份保留正文、标签和置顶状态，不包含这两套本机排序偏好。
+- JSON 备份保留正文、标签和置顶状态。标签排序、置顶排序、紧凑视图和快捷编号是本机偏好，换设备后需要重新设置。
 - 当前库容量为 1 MiB，按紧凑 JSON 的 UTF-8 字节数计算。多个窗口可以共享更新，请避免在两个窗口同时保存同一条。
 - 可以把下面的内容保存为 JSON 文件试用。每个 id 为唯一正整数，nextId 大于最大的 id。也兼容缺少 version 和 tags 的旧格式。
 
@@ -99,13 +116,17 @@ orca plugin install fawaikuangtuzhangfei/orca-workbench-prompts@v1.5.0 --json
 
 ## English
 
-Search ranks titles ahead of tags and body text. Clear the search to drag pinned prompts again. A tag filter lets you reorder just the visible pins. Other prompts follow copy recency. Use **更多** to find and order tags. Both custom orders stay on this device and are excluded from JSON backups.
+In Orca Desktop 1.4.291 or later, go to **Settings → Plugins** and install [PromptKit by fawaikuangtuzhangfei](https://orca.dev/plugins/fawaikuangtuzhangfei/orca-workbench-prompts). Open the book icon in the right sidebar. The panel follows Orca's language when it loads. Chinese locales use Simplified Chinese and other locales use English. Your saved text stays as written.
 
-Open a saved prompt and choose **··· → 另存为新提示词** to edit a copy. The original stays intact. Search and select multiple tags in the editor or paste a comma-separated list.
+**Try a template.** Choose **··· → Starter templates** to review code, debug a failure or hand off a task. Fill in the fields and check the preview. Use Ctrl+Enter or ⌘+Enter to copy the result. Choose **Save to library** to edit and save the reusable template without the values you entered.
 
-A local, Chinese-language prompt library for Orca Desktop. Browse 11 prompts based on two posts by [@Khazix0918](https://x.com/Khazix0918), including one short quotation and ten adaptations. Copy one, customize a draft or choose **全部导入** to add the collection to your library. Exact title and body matches get the missing source tag. Personal edits stay intact. Each user chooses whether to import.
+**Set a shortcut.** Click the bolt or press Alt+Q (⌥Q on Mac) in the library. Search across all tags, then press Enter to copy a prompt or fill in a template. Click the keyboard icon beside a result, or press Tab and Enter, to assign one of nine positions. Press Alt+1 through Alt+9 (⌥1 through ⌥9 on Mac) while the list or Quick access has focus. Changing pins and removing shortcuts leaves other numbers in place.
 
-Search by title, text and tags. Fill repeated `{{fields}}` once. In search, Enter copies the original text and Shift+Enter opens the template. Ctrl/Cmd+Enter saves an edit or copies the filled preview. The sidebar requests only `storage:own`. No worker, terminal access, telemetry or automatic sending.
+**Build a collection.** Browse the 11 featured prompts adapted from [@Khazix0918](https://x.com/Khazix0918)'s two posts linked above. Choose **Import all** to add the current language's set. Title and body matches keep your existing tags and gain the source tag. Open a personal prompt and choose **··· → Save a copy** to make an independent version.
+
+**Search and organize.** Press `/` in the list and type words from a title, body or tag. Title matches rank first. In the main search box Enter copies the original text and Shift+Enter opens a template. Repeated `{{fields}}` only need one value. Clear the search to drag pins. Unpinned prompts are ordered by recent copies. Use Ctrl+Enter or ⌘+Enter to save edits.
+
+**Back up and share feedback.** The sandboxed panel requests only `storage:own`. It never sends prompts, reads your clipboard in the background or accesses your projects or terminals. Export a JSON backup before switching devices or uninstalling. The 1 MiB library and backups are plain text. Custom orders, shortcuts and compact view stay on this device. **··· → Give feedback** opens a [public GitHub issue form](https://github.com/fawaikuangtuzhangfei/orca-workbench-prompts/issues/new) in your browser without attaching any data. Remove private details before posting.
 
 ## Development
 
@@ -127,6 +148,9 @@ python -m pip install playwright==1.57.0
 python -m playwright install chromium
 python tests/panel_ui.py
 python tests/editor_tags.py
+python tests/i18n.py
+python tests/quick_access.py
+python tests/library_tools.py
 python tests/macos_smoke.py
 ```
 

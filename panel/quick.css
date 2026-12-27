@@ -1,0 +1,60 @@
+#quick-dialog {
+  width: min(390px, 100vw - 20px);
+  max-height: min(478px, 100dvh - 20px);
+  padding: 0;
+  background: var(--orca-popover, var(--bg));
+}
+#quick-dialog[open] { display: flex; flex-direction: column }
+#quick-dialog::backdrop { background: #11182755 }
+#quick-dialog .picker-head { padding: 9px 9px 7px 13px; flex: none }
+#quick-dialog .picker-head button {
+  color: var(--sub); min-height: 28px; width: 28px; padding: 0
+}
+#quick-close { margin-left: auto }
+#quick-dialog .search { margin: 0 11px 8px; flex: none }
+#quick-search { background: none; border: none; outline: none; padding: 6px 0; flex: 1 }
+#quick-results, #quick-slots {
+  overflow: auto; overscroll-behavior: contain; padding: 3px 7px 7px;
+  scroll-padding: 4px; min-height: 45px
+}
+.quick-selection { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+.quick-row { display: flex; align-items: center; border-radius: 7px; padding-right: 5px }
+.quick-row + .quick-row { margin-top: 2px }
+.quick-row.is-current, .quick-row:focus-within { background: var(--wash) }
+.quick-row:hover { box-shadow: inset 0 0 0 1px var(--line) }
+.quick-use {
+  flex: 1; min-width: 0; justify-content: start; gap: 8px;
+  text-align: left; padding: 7px 8px; color: var(--sub)
+}
+.quick-use:hover { background: transparent; color: var(--tint) }
+.quick-use span { display: block; min-width: 0 }
+.quick-use strong, .quick-use small, #quick-slots span {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block
+}
+.quick-use strong { font-size: 13px; font-weight: 600; color: var(--fg) }
+.quick-use small { font-size: 11.5px; font-weight: 400; color: var(--sub) }
+.quick-row.is-current :is(.quick-use, strong), .quick-use:hover strong { color: var(--tint) }
+.quick-assign { padding: 0 4px; min-width: 28px; color: var(--sub) }
+.quick-assign:is(:hover,:focus-visible) { color: var(--tint) }
+.quick-assign kbd, #quick-slots kbd { color: var(--tint) }
+.quick-label {
+  margin: 0 14px 8px; overflow-wrap: anywhere; flex: none;
+  max-height: 24dvh; overflow: auto; color: var(--sub)
+}
+#quick-slots button {
+  padding: 5px 7px; width: 100%; min-height: 34px; justify-content: start; gap: 10px
+}
+#quick-slots .free { color: var(--sub); font-size: 12px; font-weight: 400 }
+#quick-slots button[aria-pressed=true] { background: var(--wash); color: var(--tint) }
+#quick-slots svg { margin-left: auto }
+#quick-unassign, #quick-replace { align-self: flex-end; margin: 1px 12px 10px }
+#quick-unassign { color: var(--warn); font-size: 12px }
+#quick-tip {
+  border-top: 1px solid var(--line); padding: 8px 12px;
+  font-size: 11.5px; color: var(--sub); overflow-wrap: anywhere
+}
+#quick-tip.danger { color: var(--warn) }
+@media (max-height: 270px) {
+  #quick-dialog .picker-head { padding-block: 2px }
+  #quick-tip:not(.danger) { display: none }
+}

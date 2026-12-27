@@ -2,29 +2,29 @@
   "manifestVersion": 2,
   "id": "workbench-prompts",
   "name": "PromptKit · 提示词工具箱",
-  "version": "1.5.0",
-  "description": "在 Orca 侧栏搜索、填空和复制提示词。标题匹配优先，可搜索多选标签、拖动置顶项、另存个人版本。一键导入整理自数字生命卡兹克 X 分享的 11 条精选。Local prompt library for Orca.",
+  "version": "1.6.0",
+  "description": "本地提示词库，支持提示词管理、标签搜索、模板填空和快捷复制。内置 11 条整理自数字生命卡兹克分享的精选。A local prompt library for Orca. Search, fill and copy prompt templates and snippets with numbered shortcuts. English and Chinese.",
   "license": "MIT",
   "icon": "assets/icon.png",
   "cover": {
-    "path": "assets/library.png",
-    "alt": "搜索性能时标题匹配优先，另存新提示词时可搜索并多选标签"
+    "path": "assets/cover.png",
+    "alt": "在 PromptKit 侧栏搜索本地提示词。Search saved prompts in the PromptKit sidebar."
   },
   "screenshots": [
     {
-      "path": "assets/cover.png",
-      "alt": "PromptKit 置顶提示词的拖动手柄和可搜索、排序的完整标签列表",
-      "caption": "清空搜索后拖动置顶项，打开「更多」查找和排列标签。"
+      "path": "assets/library.png",
+      "alt": "快捷调用面板中的搜索框和固定编号。Search prompts and assign fixed numbers in Quick access.",
+      "caption": "编号独立于置顶顺序。Shortcuts stay put when you reorder pins."
     },
     {
       "path": "assets/curated.png",
-      "alt": "从精选页一键导入 11 条提示词，个人库自动选中「卡兹克提示词」标签",
-      "caption": "导入时自动去重，保留个人改写和已有标签。"
+      "alt": "从精选页导入 11 条提示词。Import the collection of 11 featured prompts.",
+      "caption": "导入时保留个人修改和已有标签。Keep your edits and tags when importing."
     },
     {
       "path": "assets/views.png",
-      "alt": "同一组提示词在深色摘要视图和浅色紧凑视图中的显示效果",
-      "caption": "在摘要和紧凑视图间切换，搜索正文时会显示命中的段落。"
+      "alt": "中英文界面的模板填空与预览。Fill in a template and preview the result in English or Chinese.",
+      "caption": "同名字段只需填一次。Fill each field once, even when it appears twice."
     }
   ],
   "engines": { "orca": ">=1.4.291" },
