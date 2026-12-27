@@ -1,13 +1,22 @@
 name: Check a macOS build
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      architecture:
+        description: Mac architecture
+        type: choice
+        default: arm64
+        options:
+          - arm64
+          - x86_64
 
 permissions:
   contents: read
 
 jobs:
   macos:
-    runs-on: macos-15
+    runs-on: ${{ inputs.architecture == 'x86_64' && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -21,11 +30,24 @@ jobs:
           python-version: '3.12'
       - name: Verify the Mac build of Orca
         working-directory: ${{ runner.temp }}
+        env:
+          REQUESTED_ARCH: ${{ inputs.architecture || 'arm64' }}
         run: |
           set -euo pipefail
-          test "$(uname -m)" = arm64
-          curl -fsSL --retry 3 'https://github.com/stablyai/orca/releases/download/v1.4.314/Orca-1.4.314-arm64-mac.zip' -o orca.zip
-          echo 'cc7b773a66922b78e62acf49e4d41a8a37d052e4d9dadeaab9136fdb6e3c3813  orca.zip' | shasum -a 256 -c -
+          test "$(uname -m)" = "$REQUESTED_ARCH"
+          case "$REQUESTED_ARCH" in
+            arm64)
+              archive=Orca-1.4.314-arm64-mac.zip
+              digest=cc7b773a66922b78e62acf49e4d41a8a37d052e4d9dadeaab9136fdb6e3c3813
+              ;;
+            x86_64)
+              archive=Orca-1.4.314-mac.zip
+              digest=710728c6d36ab99c1867eaf719f10595fccd73b60dc536926003534c0222cbc8
+              ;;
+            *) exit 1 ;;
+          esac
+          curl -fsSL --retry 3 "https://github.com/stablyai/orca/releases/download/v1.4.314/$archive" -o orca.zip
+          echo "$digest  orca.zip" | shasum -a 256 -c -
           ditto -x -k orca.zip .
           echo "$RUNNER_TEMP/Orca.app/Contents/Resources/bin" >> "$GITHUB_PATH"
       - name: Check the plugin using Orca for macOS
