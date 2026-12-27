@@ -150,6 +150,15 @@ def prompt_row(page, item_id):
     return page.locator(f'{ROWS}[data-id="{item_id}"]')
 
 
+def wait_for_recency(page, item_id):
+    # Clipboard success is synchronous. The separate recency write must reach
+    # storage before we test persistence across a reload or in an export.
+    page.wait_for_function(
+        "id => JSON.parse(sessionStorage.library).data.items[0].id === id",
+        arg=item_id,
+    )
+
+
 def drag_before(page, handle, target):
     handle.scroll_into_view_if_needed()
     target.scroll_into_view_if_needed()
@@ -181,6 +190,7 @@ def keyboard_and_templates(page):
     # The copy icon preserves the original template, including CRLF.
     page.locator('.row.selected [data-action="copy"]').click()
     assert page.evaluate("fixture.copies") == [prompt]
+    wait_for_recency(page, data["items"][1]["id"])
     search.focus()
     search.press("Shift+Enter")
     expect(page.locator(".field-value").first).to_be_focused()
@@ -686,6 +696,7 @@ def long_list(page):
     assert page.evaluate("fixture.copies") == [data["items"][-1]["body"]]
     expect(page.locator(ROWS).last).to_contain_text("常用任务 59")
     assert scroller.evaluate("e => e.scrollTop") == top
+    wait_for_recency(page, data["items"][-1]["id"])
     page.reload()
     expect(page.locator(ROWS).nth(1)).to_contain_text("常用任务 59")
     page.locator("#search").fill("任务 检查 59")
@@ -988,12 +999,12 @@ def pinned_ordering(page):
     search.press("Enter")
     assert page.evaluate("fixture.copies") == [data["items"][1]["body"]]
     expect(search).to_be_focused()
-    page.wait_for_function("JSON.parse(sessionStorage.library).data.items[0].id === 2")
+    wait_for_recency(page, 2)
     search.fill("回归 ")
     assert_rows(page, [3, 2, 1, 4, 5])
     prompt_row(page, 5).locator('[data-action="copy"]').click()
     assert_rows(page, [3, 2, 1, 4, 5])
-    page.wait_for_function("JSON.parse(sessionStorage.library).data.items[0].id === 5")
+    wait_for_recency(page, 5)
     search.fill("回归")
     assert_rows(page, [3, 2, 1, 5, 4])
 
